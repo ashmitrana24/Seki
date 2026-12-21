@@ -20,3 +20,4 @@ Each significant decision gets a short record: context, decision, alternatives, 
 | [0014](0014-approvals.md)                        | Human approvals: hold then retry, single-use, bound to the exact call            |
 | [0015](0015-audit-log-replay-kill-switch.md)     | Hash-chained audit log, replay from recorded inputs, session kill switch         |
 | [0016](0016-redaction-and-sql-rule.md)           | Result redaction (`allow_with_redaction`) and the SQL rule                       |
+| [0017](0017-red-team-evaluation.md)              | Red-team evaluation: scripted scenarios, harm measured on sinks, honest gaps     |

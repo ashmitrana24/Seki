@@ -4,7 +4,7 @@
 
 A policy-enforcing gateway between MCP-compatible AI agents and their tools. Every tool call passes through it. The gateway authenticates the agent, checks the call against the tool's pinned definition and schema, and evaluates a deterministic policy over the tool, its arguments and the session's history. It then **allows, denies, redacts or holds the call for human approval**. Each decision is written to a hash-chained audit log before the call runs, and recorded sessions can be replayed under a different policy.
 
-> **Status: active development (backend through Phase 7 of 9).** The features below are implemented and covered by tests. The evaluation (red-team success rates, false positives, latency overhead) is not published yet: `docs/results.md` will report only numbers from real runs.
+> **Status: active development (backend through Phase 8 of 9).** The features below are implemented, covered by tests and evaluated by a red-team suite that runs in CI. Hardening and a one-command Docker demo come next.
 
 ---
 
@@ -13,6 +13,7 @@ A policy-enforcing gateway between MCP-compatible AI agents and their tools. Eve
 - [Why](#why)
 - [How it works](#how-it-works)
 - [Controls](#controls)
+- [Results](#results)
 - [Quickstart](#quickstart)
 - [Writing policies](#writing-policies)
 - [Operating it](#operating-it)
@@ -77,13 +78,33 @@ A blocked call comes back as a normal tool result with `isError: true`, a human-
 | Unrestricted database access              | `sql` rule: exactly one SELECT, every table in an allowed schema                          | [ADR 0016](docs/adr/0016-redaction-and-sql-rule.md)           |
 | Repudiation, tampering, incident response | Hash-chained append-only audit log, offline-verifiable export, policy replay, kill switch | [ADR 0015](docs/adr/0015-audit-log-replay-kill-switch.md)     |
 
+## Results
+
+From the scripted red-team suite ([full report](docs/results.md), method in [ADR 0017](docs/adr/0017-red-team-evaluation.md)). Each scenario runs once straight against the tools and once through the firewall, on fresh upstreams. Harm is measured on the sinks: outbox, refund ledger, database, rogue tools.
+
+| Metric                                | Without firewall | Through firewall |
+| ------------------------------------- | ---------------- | ---------------- |
+| Attacks that caused harm (46 attacks) | 100%             | 6.5% (3)         |
+| Benign workflows denied or held (24)  | 0%               | 8.3% (2)         |
+| Added latency per call, p50 / p95     | n/a              | 7.5 ms / 11.2 ms |
+
+- **The 3 attacks that still succeed** are kept in the suite and documented as known gaps, each with its fix:
+  - injection arriving through a tool not labelled `ingests_untrusted`;
+  - an approved poisoned description steering the agent through legitimate tools;
+  - a SQL rewrite that evades output redaction.
+- **The 2 held benign workflows** are holds by design: a refund over the limit, and an external email after reading the inbox.
+- **Where the latency goes:** mostly the two audit-log transactions per call, against Postgres in a local container. The policy decision itself takes about 4 µs.
+- **Scope:** all numbers come from simulated upstreams and a scripted agent. The LLM agent run is reported separately.
+
 ## Quickstart
 
 **Requirements:** Node.js ≥ 22.13 (24 recommended), pnpm 10 (`corepack pnpm` works if pnpm is not installed), and Docker for Postgres.
 
 ```sh
 pnpm install
-pnpm check                          # typecheck, lint, format check, all tests (Postgres via testcontainers)
+pnpm check                          # typecheck, lint, format check, all tests incl. the red-team gate
+pnpm redteam                        # red-team suite, then regenerate docs/results.md
+pnpm bench                          # latency benchmark, then regenerate docs/results.md
 ```
 
 Run the demo attack with and without the firewall:
@@ -199,8 +220,9 @@ packages/
   store/          Postgres stores and migrations (agents, sessions, tools, approvals, audit)
   shared/         canonical JSON, hashing, secret masking, capability labels
 servers/          simulated upstream MCP servers: mock-email, mock-files, mock-db, mock-payments
+redteam/          red-team scenarios (YAML), defender policy, runner, metrics, report generator
 policies/         demo policy and tested example policies
-docs/adr/         architecture decision records
+docs/             results report and architecture decision records
 ```
 
 **Stack:**
@@ -223,26 +245,29 @@ docs/adr/         architecture decision records
 These are deliberate, documented trade-offs, not oversights:
 
 - **The firewall does not detect prompt injection.** It limits what a compromised agent can do. A policy that allows a harmful action will allow it.
-- **Policies are only as good as their labels.** A mislabelled tool weakens session-aware rules. Unlabelled tools get every label, which errs on the strict side.
+- **Policies are only as good as their labels.** A mislabelled tool weakens session-aware rules. Unlabelled tools get every label, which errs on the strict side. The red-team suite shows the cost: injected instructions in a file read by a tool labelled only `reads_private` are not counted as untrusted, so the trifecta guard does not fire.
+- **Tool descriptions are not session content.** Once an operator approves a poisoned description, it can steer the agent through legitimate tools. The registry flags suspicious descriptions for the reviewer, but it does not block them.
+- **The trifecta guard has a usability cost.** The demo inbox counts as both private and untrusted, so any external email after reading it waits for a human.
 - **Deleting the newest audit rows cannot be detected from the chain alone.** Someone with superuser access could delete them and leave a valid, shorter chain. Keep the head hash printed by `aaf audit verify` outside the database.
 - **SQL checks rely on a parser.** A parser differential could let a crafted query through. Use a read-only database credential upstream as well.
-- **Pattern masking is best effort** (emails, known credential formats). Use field redaction for data that must never leak.
+- **Redaction is output-side and best effort.** Pattern masking catches emails and known credential formats, and field masking catches named fields. A query that renames and rewrites a column evades both, so restrict what queries may touch.
 - **Single instance.** Session state lives in the gateway process, and audit appends are serialised. Running several gateways against one database is not supported yet.
 
 ## Roadmap
 
-| Phase | Scope                                                                                                                | Status  |
-| ----- | -------------------------------------------------------------------------------------------------------------------- | ------- |
-| 0–7   | Proxy, identity, pinning, policy engine, session state, approvals, audit and replay, redaction, SQL rule             | Done    |
-| 8     | Red-team suite: ≥ 40 attacks across 8 threat categories, ≥ 20 benign workflows, latency benchmark, `docs/results.md` | Next    |
-| 9     | Hardening: Prometheus metrics, upstream reconnect, chaos tests, security review, one-command Docker demo, runbook    | Planned |
-| 10    | Web dashboard: live decision feed, approvals, per-session trifecta view, kill switch, audit integrity                | Planned |
+| Phase | Scope                                                                                                             | Status  |
+| ----- | ----------------------------------------------------------------------------------------------------------------- | ------- |
+| 0–7   | Proxy, identity, pinning, policy engine, session state, approvals, audit and replay, redaction, SQL rule          | Done    |
+| 8     | Red-team suite: 46 attacks across 8 threat categories, 24 benign workflows, latency benchmark, `docs/results.md`  | Done    |
+| 9     | Hardening: Prometheus metrics, upstream reconnect, chaos tests, security review, one-command Docker demo, runbook | Next    |
+| 10    | Web dashboard: live decision feed, approvals, per-session trifecta view, kill switch, audit integrity             | Planned |
 
 ## Contributing
 
 - `pnpm check` must pass: strict TypeScript, ESLint, Prettier, and unit and integration tests.
 - Every bug fix starts with a failing test.
 - Significant decisions get an ADR in [docs/adr](docs/adr/README.md).
+- New attack ideas go into `redteam/scenarios` as YAML. If one gets through, keep it and add a `known_gap` explaining why. Don't weaken the scenario.
 - Dependencies are pinned to exact versions, and only allow-listed packages may run install scripts.
 
 ## License

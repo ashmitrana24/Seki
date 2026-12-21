@@ -249,6 +249,19 @@ export function createProxyServer(ctx: ProxyContext): Server {
       }
 
       const details = { ...rule, approvalId: outcome.approval.id };
+      if (outcome.kind === "consumed") {
+        log.warn(
+          {
+            ...decisionLog,
+            outcome: "denied",
+            code: "approval_consumed",
+            approvalId: details.approvalId,
+          },
+          "tools/call",
+        );
+        await auditResult("approval_consumed", { approvalId: details.approvalId });
+        return denied("approval_consumed", "this approval was already used", callId, details);
+      }
       if (outcome.kind === "pending") {
         log.info({ ...decisionLog, outcome: "held", approvalId: details.approvalId }, "tools/call");
         await auditResult("approval_pending", { approvalId: details.approvalId });

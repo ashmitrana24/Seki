@@ -1,1 +1,1 @@
-export { createMockDbServer } from "./server.js";
+export { createMockDbServer, type MockDbOptions } from "./server.js";
