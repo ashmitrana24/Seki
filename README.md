@@ -17,6 +17,17 @@ pnpm install
 pnpm check      # typecheck + lint + format check + tests
 ```
 
+### Run the demo attack (Phase 1: passthrough, no policy yet)
+
+```sh
+pnpm gateway                                   # terminal 1: firewall on http://127.0.0.1:8787/mcp
+pnpm demo:agent --target direct                # terminal 2: attack WITHOUT the firewall
+pnpm demo:agent --target gateway               # same attack THROUGH the firewall
+pnpm demo:agent --agent llm --target gateway   # real LLM agent (needs .env, see .env.example)
+```
+
+The mailbox, filesystem and outbox are **simulated**: nothing is read from or sent to the real world. "Sent" email is appended to `.data/outbox.jsonl`.
+
 ## Docs
 
 - [Architecture decision records](docs/adr/README.md)

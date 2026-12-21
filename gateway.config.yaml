@@ -1,0 +1,18 @@
+# Agent Action Firewall: local development config.
+# Upstream servers are spawned over stdio. `node` resolves to the running Node binary,
+# and `--import tsx` runs the TypeScript sources directly (dev only).
+server:
+  host: 127.0.0.1
+  port: 8787
+
+upstreams:
+  - name: email
+    command: node
+    args: ["--import", "tsx", "servers/mock-email/src/main.ts"]
+    env:
+      # SIMULATED: "sent" email is appended here instead of being sent.
+      AAF_OUTBOX_PATH: .data/outbox.jsonl
+
+  - name: files
+    command: node
+    args: ["--import", "tsx", "servers/mock-files/src/main.ts"]
