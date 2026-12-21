@@ -1,33 +1,42 @@
 import type { AddressInfo } from "node:net";
+import type { Store } from "@aaf/store";
 import type { GatewayConfig } from "./config.js";
 import { createHttpApp } from "./http.js";
 import { createLogger, type Logger } from "./logger.js";
+import { ToolRegistry } from "./registry.js";
 import { UpstreamPool } from "./upstreams.js";
+
+export interface GatewayDeps {
+  /** Owned by the caller, who also closes its pool. */
+  store: Store;
+  log?: Logger;
+}
 
 export interface Gateway {
   /** Base URL actually bound, e.g. http://127.0.0.1:8787 (port 0 picks a free port). */
   url: string;
   pool: UpstreamPool;
+  registry: ToolRegistry;
   close: () => Promise<void>;
 }
 
 /**
- * Start upstreams first, then the HTTP listener, so the gateway never accepts agent
- * traffic it cannot serve. Shutdown reverses the order.
+ * Start upstreams and record their tool definitions first, then open the HTTP listener, so
+ * the gateway never accepts agent traffic it cannot serve or judge. Shutdown reverses it.
  */
-export async function startGateway(
-  config: GatewayConfig,
-  log: Logger = createLogger(),
-): Promise<Gateway> {
+export async function startGateway(config: GatewayConfig, deps: GatewayDeps): Promise<Gateway> {
+  const log = deps.log ?? createLogger();
   const pool = new UpstreamPool(config.upstreams, log);
+  const registry = new ToolRegistry(config, deps.store.tools, log);
   try {
     await pool.start();
+    await registry.sync(pool.listTools());
   } catch (err) {
     await pool.close();
     throw err;
   }
 
-  const http = createHttpApp(config, pool, log);
+  const http = createHttpApp({ config, pool, registry, store: deps.store, log });
   try {
     await http.app.listen({ host: config.server.host, port: config.server.port });
   } catch (err) {
@@ -41,6 +50,7 @@ export async function startGateway(
   return {
     url: `http://${host}:${address.port}`,
     pool,
+    registry,
     close: () =>
       (closing ??= (async () => {
         await http.closeSessions();

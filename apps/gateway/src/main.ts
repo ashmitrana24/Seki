@@ -1,24 +1,36 @@
+import { createPool, createStore } from "@aaf/store";
 import { loadConfigFile } from "./config.js";
 import { startGateway } from "./gateway.js";
 import { createLogger } from "./logger.js";
 
 const log = createLogger();
 const configPath = process.env["AAF_CONFIG"] ?? "gateway.config.yaml";
+const databaseUrl = process.env["DATABASE_URL"];
+
+if (databaseUrl === undefined || databaseUrl === "") {
+  log.fatal("DATABASE_URL is not set (see .env.example)");
+  process.exit(1);
+}
+
+const dbPool = createPool(databaseUrl);
 
 try {
   const config = await loadConfigFile(configPath);
-  const gateway = await startGateway(config, log);
+  const gateway = await startGateway(config, { store: createStore(dbPool), log });
   log.info({ url: `${gateway.url}/mcp`, configPath }, "gateway listening");
 
   const shutdown = (signal: string) => {
     log.info({ signal }, "shutting down");
-    gateway.close().then(
-      () => process.exit(0),
-      (err: unknown) => {
-        log.error({ err }, "error during shutdown");
-        process.exit(1);
-      },
-    );
+    gateway
+      .close()
+      .then(() => dbPool.end())
+      .then(
+        () => process.exit(0),
+        (err: unknown) => {
+          log.error({ err }, "error during shutdown");
+          process.exit(1);
+        },
+      );
   };
   process.once("SIGINT", () => {
     shutdown("SIGINT");
@@ -28,5 +40,6 @@ try {
   });
 } catch (err) {
   log.fatal({ err }, "gateway failed to start");
+  await dbPool.end();
   process.exit(1);
 }

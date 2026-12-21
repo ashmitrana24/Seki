@@ -5,10 +5,12 @@
   "license": "Apache-2.0",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./testing": "./src/testing.ts"
   },
   "dependencies": {
     "@aaf/shared": "workspace:*",
+    "@aaf/store": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.3",
     "fastify": "5.12.10",
     "pino": "10.4.0",

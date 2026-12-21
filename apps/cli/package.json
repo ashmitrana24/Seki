@@ -1,0 +1,15 @@
+{
+  "name": "@aaf/cli",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@aaf/shared": "workspace:*",
+    "@aaf/store": "workspace:*",
+    "commander": "15.1.0"
+  }
+}

@@ -28,6 +28,27 @@ const upstreamSchema = z
   })
   .strict();
 
+/**
+ * Capability labels (FR3). Policies refer to labels, not tool names, so one rule such as
+ * "no external send after reading private data" covers every tool that can do it.
+ */
+export const CAPABILITY_LABELS = [
+  "reads_private",
+  "ingests_untrusted",
+  "sends_external",
+  "destructive",
+  "spends_money",
+] as const;
+export type CapabilityLabel = (typeof CAPABILITY_LABELS)[number];
+
+const toolConfigSchema = z
+  .object({
+    labels: z.array(z.enum(CAPABILITY_LABELS)).refine((l) => new Set(l).size === l.length, {
+      error: "duplicate label",
+    }),
+  })
+  .strict();
+
 const configSchema = z
   .object({
     server: z
@@ -62,6 +83,16 @@ const configSchema = z
           seen.add(u.name);
         });
       }),
+    registry: z
+      .object({
+        /** DEV ONLY. Auto-approve tools the firewall has never seen. A changed definition of
+         * a known tool always needs review, whatever this says. */
+        trustOnFirstUse: z.boolean().default(false),
+      })
+      .strict()
+      .prefault({}),
+    /** Labels per namespaced tool. Unlisted tools get every label (treated as high risk). */
+    tools: z.record(z.string(), toolConfigSchema).default({}),
   })
   .strict();
 

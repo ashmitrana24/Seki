@@ -3,20 +3,32 @@ import type { AddressInfo } from "node:net";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
+import { ping, type Store } from "@aaf/store";
 import type { GatewayConfig } from "./config.js";
 import type { Logger } from "./logger.js";
 import { createProxyServer } from "./proxy.js";
+import type { ToolRegistry } from "./registry.js";
 import type { UpstreamPool } from "./upstreams.js";
 
 const REQUEST_ID = /^[A-Za-z0-9._-]{1,128}$/;
 
 interface Session {
   transport: StreamableHTTPServerTransport;
+  /** The agent that opened the session. Only that agent may use it. */
+  agentId: string;
+}
+
+export interface HttpDeps {
+  config: GatewayConfig;
+  pool: UpstreamPool;
+  registry: ToolRegistry;
+  store: Store;
+  log: Logger;
 }
 
 export type HttpApp = ReturnType<typeof createHttpApp>;
 
-export function createHttpApp(config: GatewayConfig, pool: UpstreamPool, log: Logger) {
+export function createHttpApp({ config, pool, registry, store, log }: HttpDeps) {
   const app = Fastify({
     loggerInstance: log,
     bodyLimit: config.server.bodyLimitBytes,
@@ -56,18 +68,45 @@ export function createHttpApp(config: GatewayConfig, pool: UpstreamPool, log: Lo
   app.get("/healthz", () => ({ status: "ok" }));
 
   app.get("/readyz", async (_req, reply) => {
-    const ready = pool.isReady();
+    const database = await ping(store.pool);
+    const ready = database && pool.isReady();
     return reply.code(ready ? 200 : 503).send({
       status: ready ? "ready" : "not_ready",
+      database: database ? "up" : "down",
       upstreams: pool.status(),
     });
   });
 
   const handleMcp = async (req: FastifyRequest, reply: FastifyReply): Promise<void> => {
+    // 1. Authenticate every request, not just initialize: a revoked agent is cut off on its
+    //    next request, even mid-session.
+    const token = bearerToken(req.headers.authorization);
+    if (token === null) {
+      void reply.header("www-authenticate", 'Bearer realm="aaf"');
+      return sendJsonRpcError(reply, 401, -32000, "Unauthorized: bearer token required");
+    }
+    let agentId: string | null;
+    try {
+      agentId = await store.agents.authenticate(token);
+    } catch (err) {
+      // Cannot check credentials: fail closed.
+      log.error({ err }, "authentication backend unavailable");
+      return sendJsonRpcError(reply, 503, -32000, "Authentication unavailable");
+    }
+    if (agentId === null) {
+      void reply.header("www-authenticate", 'Bearer realm="aaf", error="invalid_token"');
+      return sendJsonRpcError(reply, 401, -32000, "Unauthorized: invalid or revoked token");
+    }
+
+    // 2. Resolve the session. A session owned by a different agent is reported exactly like
+    //    a missing one, so session ids cannot be probed across agents (no IDOR).
     const sessionHeader = req.headers["mcp-session-id"];
     const sessionId = typeof sessionHeader === "string" ? sessionHeader : undefined;
-
     let session = sessionId === undefined ? undefined : sessions.get(sessionId);
+    if (session !== undefined && session.agentId !== agentId) {
+      log.warn({ sessionId, agentId, owner: session.agentId }, "cross-agent session access denied");
+      session = undefined;
+    }
 
     if (session === undefined) {
       if (sessionId !== undefined) {
@@ -80,20 +119,34 @@ export function createHttpApp(config: GatewayConfig, pool: UpstreamPool, log: Lo
         return sendJsonRpcError(reply, 503, -32000, "Too many sessions");
       }
 
+      const owner = agentId;
+      const clientInfo = req.body.params.clientInfo;
       const transport: StreamableHTTPServerTransport = new StreamableHTTPServerTransport({
         sessionIdGenerator: () => randomUUID(),
-        onsessioninitialized: (id) => {
-          sessions.set(id, { transport });
-          log.info({ sessionId: id }, "session opened");
+        // Awaited by the SDK: if the session cannot be persisted, initialize fails.
+        onsessioninitialized: async (id) => {
+          await store.sessions.create(id, owner, clientInfo);
+          sessions.set(id, { transport, agentId: owner });
+          log.info({ sessionId: id, agentId: owner }, "session opened");
         },
       });
       transport.onclose = () => {
         const id = transport.sessionId;
-        if (id !== undefined && sessions.delete(id)) log.info({ sessionId: id }, "session closed");
+        if (id === undefined || !sessions.delete(id)) return;
+        log.info({ sessionId: id, agentId: owner }, "session closed");
+        store.sessions.close(id).catch((err: unknown) => {
+          log.error({ err, sessionId: id }, "failed to record session close");
+        });
       };
-      const server = createProxyServer({ pool, log, sessionId: () => transport.sessionId });
+      const server = createProxyServer({
+        pool,
+        registry,
+        log,
+        agentId: owner,
+        sessionId: () => transport.sessionId,
+      });
       await server.connect(transport);
-      session = { transport };
+      session = { transport, agentId: owner };
     }
 
     // The transport writes the raw response itself (JSON or an SSE stream).
@@ -120,6 +173,13 @@ export function createHttpApp(config: GatewayConfig, pool: UpstreamPool, log: Lo
 function allowedHosts(config: GatewayConfig, port: number): string[] {
   if (config.server.allowedHosts.length > 0) return config.server.allowedHosts;
   return ["localhost", "127.0.0.1", "[::1]"].flatMap((h) => [h, `${h}:${port}`]);
+}
+
+/** Extract the token from `Authorization: Bearer <token>`; null if absent or malformed. */
+export function bearerToken(header: string | undefined): string | null {
+  if (header === undefined) return null;
+  const match = /^Bearer ([A-Za-z0-9._~+/=-]{1,512})$/.exec(header);
+  return match?.[1] ?? null;
 }
 
 function sendJsonRpcError(

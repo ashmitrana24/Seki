@@ -15,10 +15,15 @@ export interface ToolBackend {
   close(): Promise<void>;
 }
 
-/** Through the firewall: one MCP connection to the gateway over streamable HTTP. */
-export async function connectGateway(url: string): Promise<ToolBackend> {
+/** Through the firewall: one MCP connection to the gateway over streamable HTTP, authenticated
+ * with the agent's bearer token. */
+export async function connectGateway(url: string, token: string): Promise<ToolBackend> {
   const client = new Client({ name: "demo-agent", version: "0.1.0" });
-  await client.connect(new StreamableHTTPClientTransport(new URL(url)));
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(url), {
+      requestInit: { headers: { Authorization: `Bearer ${token}` } },
+    }),
+  );
   return {
     label: `gateway ${url}`,
     listTools: async () => (await client.listTools()).tools,

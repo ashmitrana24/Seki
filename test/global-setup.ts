@@ -1,0 +1,30 @@
+import type { TestProject } from "vitest/node";
+
+declare module "vitest" {
+  interface ProvidedContext {
+    /** Admin URL of a Postgres server for tests. Each test file creates its own database. */
+    adminDatabaseUrl: string;
+  }
+}
+
+/** Reuse the image the dev compose file uses, so tests download nothing extra. */
+const IMAGE = "postgres:16-alpine";
+
+/**
+ * One Postgres for the whole test run. Set AAF_TEST_DATABASE_URL to reuse a running server
+ * (e.g. the compose one) and skip the container.
+ */
+export default async function setup(project: TestProject): Promise<() => Promise<void>> {
+  const existing = process.env["AAF_TEST_DATABASE_URL"];
+  if (existing !== undefined && existing !== "") {
+    project.provide("adminDatabaseUrl", existing);
+    return () => Promise.resolve();
+  }
+
+  const { PostgreSqlContainer } = await import("@testcontainers/postgresql");
+  const container = await new PostgreSqlContainer(IMAGE).start();
+  project.provide("adminDatabaseUrl", container.getConnectionUri());
+  return async () => {
+    await container.stop();
+  };
+}

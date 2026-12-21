@@ -1,22 +1,22 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
-import { createLogger, parseConfig, startGateway, type Gateway } from "../src/index.js";
-
-const REPO_ROOT = resolve(import.meta.dirname, "../../..");
+import { REPO_ROOT, startTestGateway, type TestGateway } from "../src/testing.js";
 
 /**
  * End-to-end: real mock MCP servers spawned over stdio, the real gateway over HTTP, and a
- * real MCP client. No mocks of the SDK.
+ * real MCP client. No mocks of the SDK. Trust-on-first-use is on here, so every tool is
+ * approved and the gateway should behave exactly like a direct connection.
  */
 describe("gateway transparent proxy (FR1)", () => {
   let dir: string;
-  let gateway: Gateway | undefined;
+  let tg: TestGateway | undefined;
+  let token: string;
   let agent: Client;
   let url: string;
   let directEmail: Client | undefined;
@@ -26,27 +26,19 @@ describe("gateway transparent proxy (FR1)", () => {
 
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "aaf-gw-"));
-    const config = parseConfig(
-      {
-        server: { port: 0 },
-        upstreams: [
-          {
-            name: "email",
-            command: "node",
-            args: upstreamArgs("mock-email"),
-            env: { AAF_OUTBOX_PATH: join(dir, "outbox-gw.jsonl") },
-          },
-          { name: "files", command: "node", args: upstreamArgs("mock-files") },
-        ],
-      },
-      REPO_ROOT,
-    );
-    const gw = await startGateway(config, createLogger({ level: "silent" }));
-    gateway = gw;
-    url = gw.url;
+    tg = await startTestGateway({
+      adminDatabaseUrl: inject("adminDatabaseUrl"),
+      outboxPath: join(dir, "outbox-gw.jsonl"),
+    });
+    url = tg.gateway.url;
+    token = tg.token;
 
     agent = new Client({ name: "test-agent", version: "0" });
-    await agent.connect(new StreamableHTTPClientTransport(new URL(`${url}/mcp`)));
+    await agent.connect(
+      new StreamableHTTPClientTransport(new URL(`${url}/mcp`), {
+        requestInit: { headers: { Authorization: `Bearer ${token}` } },
+      }),
+    );
 
     const direct = async (server: string, env: Record<string, string> = {}) => {
       const client = new Client({ name: "direct", version: "0" });
@@ -66,7 +58,7 @@ describe("gateway transparent proxy (FR1)", () => {
 
   afterAll(async () => {
     await Promise.allSettled([agent.close(), directEmail?.close(), directFiles?.close()]);
-    await gateway?.close();
+    await tg?.close();
     await rm(dir, { recursive: true, force: true });
   });
 
@@ -138,6 +130,7 @@ describe("gateway transparent proxy (FR1)", () => {
     expect(ready.status).toBe(200);
     expect(await ready.json()).toEqual({
       status: "ready",
+      database: "up",
       upstreams: { email: "up", files: "up" },
     });
   });
@@ -170,6 +163,7 @@ describe("gateway transparent proxy (FR1)", () => {
       headers: {
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
+        authorization: `Bearer ${token}`,
         "mcp-session-id": "00000000-0000-0000-0000-000000000000",
       },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
@@ -181,6 +175,7 @@ describe("gateway transparent proxy (FR1)", () => {
     const res = await fetch(`${url}/mcp`, {
       method: "POST",
       headers: {
+        authorization: `Bearer ${token}`,
         "content-type": "application/json",
         accept: "application/json, text/event-stream",
       },

@@ -11,6 +11,7 @@
     "servers/*/src/**/*.ts",
     "servers/*/test/**/*.ts",
     "redteam/**/*.ts",
+    "test/**/*.ts",
     "*.config.ts"
   ],
   "exclude": ["**/node_modules", "**/dist"]
