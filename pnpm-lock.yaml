@@ -71,9 +71,16 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+    devDependencies:
+      '@aaf/policy':
+        specifier: workspace:*
+        version: link:../../packages/policy
 
   apps/gateway:
     dependencies:
+      '@aaf/policy':
+        specifier: workspace:*
+        version: link:../../packages/policy
       '@aaf/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -83,12 +90,30 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.32.3
         version: 1.32.3(zod@4.6.7)
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
+      ajv-formats:
+        specifier: 3.0.1
+        version: 3.0.1(ajv@8.20.0)
       fastify:
         specifier: 5.12.10
         version: 5.12.10
       pino:
         specifier: 10.4.0
         version: 10.4.0
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
+  packages/policy:
+    dependencies:
+      '@aaf/shared':
+        specifier: workspace:*
+        version: link:../shared
       yaml:
         specifier: 2.9.1
         version: 2.9.1

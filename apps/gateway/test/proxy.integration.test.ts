@@ -86,8 +86,6 @@ describe("gateway transparent proxy (FR1)", () => {
     ["files", "list_files", { dir: "notes" }],
     ["email", "read_inbox", { limit: 2 }],
     ["email", "send_email", { to: "bob@acme.test", subject: "hi", body: "hello" }],
-    // Invalid arguments: whatever the upstream does, the proxy must do the same.
-    ["email", "send_email", { subject: "missing recipient" }],
   ])("%s.%s(%j) returns the same result direct and proxied", async (upstream, tool, args) => {
     const direct = (upstream === "email" ? directEmail : directFiles)!;
     const viaGateway = await settle(

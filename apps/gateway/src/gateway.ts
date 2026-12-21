@@ -1,6 +1,8 @@
 import type { AddressInfo } from "node:net";
+import type { CompiledPolicy } from "@aaf/policy";
 import type { Store } from "@aaf/store";
 import type { GatewayConfig } from "./config.js";
+import { ArgumentValidator } from "./arguments.js";
 import { createHttpApp } from "./http.js";
 import { createLogger, type Logger } from "./logger.js";
 import { ToolRegistry } from "./registry.js";
@@ -9,6 +11,7 @@ import { UpstreamPool } from "./upstreams.js";
 export interface GatewayDeps {
   /** Owned by the caller, who also closes its pool. */
   store: Store;
+  policy: CompiledPolicy;
   log?: Logger;
 }
 
@@ -36,7 +39,16 @@ export async function startGateway(config: GatewayConfig, deps: GatewayDeps): Pr
     throw err;
   }
 
-  const http = createHttpApp({ config, pool, registry, store: deps.store, log });
+  const http = createHttpApp({
+    config,
+    pool,
+    registry,
+    store: deps.store,
+    policy: deps.policy,
+    validator: new ArgumentValidator(),
+    log,
+  });
+  log.info({ policyVersion: deps.policy.version, mode: deps.policy.mode }, "policy loaded");
   try {
     await http.app.listen({ host: config.server.host, port: config.server.port });
   } catch (err) {

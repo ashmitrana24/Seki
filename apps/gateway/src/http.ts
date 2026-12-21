@@ -3,7 +3,9 @@ import type { AddressInfo } from "node:net";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
+import type { CompiledPolicy } from "@aaf/policy";
 import { ping, type Store } from "@aaf/store";
+import type { ArgumentValidator } from "./arguments.js";
 import type { GatewayConfig } from "./config.js";
 import type { Logger } from "./logger.js";
 import { createProxyServer } from "./proxy.js";
@@ -23,12 +25,14 @@ export interface HttpDeps {
   pool: UpstreamPool;
   registry: ToolRegistry;
   store: Store;
+  policy: CompiledPolicy;
+  validator: ArgumentValidator;
   log: Logger;
 }
 
 export type HttpApp = ReturnType<typeof createHttpApp>;
 
-export function createHttpApp({ config, pool, registry, store, log }: HttpDeps) {
+export function createHttpApp({ config, pool, registry, store, policy, validator, log }: HttpDeps) {
   const app = Fastify({
     loggerInstance: log,
     bodyLimit: config.server.bodyLimitBytes,
@@ -141,6 +145,8 @@ export function createHttpApp({ config, pool, registry, store, log }: HttpDeps) 
       const server = createProxyServer({
         pool,
         registry,
+        policy,
+        validator,
         log,
         agentId: owner,
         sessionId: () => transport.sessionId,

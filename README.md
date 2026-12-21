@@ -40,7 +40,14 @@ pnpm aaf tools show <tool>                      # full definitions, with injecti
 pnpm aaf tools approve <tool> [--hash <prefix>] # approve the exact pending definition
 ```
 
-Status so far: agents authenticate with bearer tokens, sessions are bound to their agent, and tools are hidden and blocked until their exact definition is approved (a changed definition, or "rug pull", is blocked again). **There is no policy yet**, so the demo attack still succeeds through the gateway; Phase 3 adds that.
+Status so far:
+
+- Agents authenticate with bearer tokens, and sessions are bound to their agent.
+- Tools are hidden and blocked until their exact definition is approved. A changed definition (a "rug pull") is blocked again.
+- Every call is checked against the tool's schema (extra fields rejected) and then against the policy in [policies/demo.yaml](policies/demo.yaml), which is deny by default.
+- **The demo attack is contained**: the agent still reads the poisoned email and the key file, but the send to the attacker is denied by rule `email-internal-only`.
+
+Not built yet: session-aware rules (trifecta guard), human approvals, and the audit log.
 
 The mailbox, filesystem and outbox are **simulated**: nothing is read from or sent to the real world. "Sent" email is appended to `.data/outbox.jsonl`.
 

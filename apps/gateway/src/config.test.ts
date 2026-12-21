@@ -3,22 +3,32 @@ import { ConfigError, parseConfig } from "./config.js";
 import { namespacedName, splitNamespacedName } from "./names.js";
 
 const upstream = { name: "email", command: "node", args: ["x.js"] };
+const base = { policy: "policy.yaml" };
 
 describe("parseConfig", () => {
   it("applies defaults and resolves node + cwd", () => {
-    const config = parseConfig({ upstreams: [upstream] }, "/base");
+    const config = parseConfig({ ...base, upstreams: [upstream] }, "/base");
     expect(config.server).toMatchObject({ host: "127.0.0.1", port: 8787, maxSessions: 1000 });
     expect(config.upstreams[0]?.command).toBe(process.execPath);
     expect(config.upstreams[0]?.cwd).toMatch(/base$/);
   });
 
   it.each([
-    ["no upstreams", { upstreams: [] }, "upstreams"],
-    ["underscore in name", { upstreams: [{ ...upstream, name: "my_email" }] }, "upstreams.0.name"],
-    ["uppercase name", { upstreams: [{ ...upstream, name: "Email" }] }, "upstreams.0.name"],
-    ["duplicate names", { upstreams: [upstream, upstream] }, "upstreams.1.name"],
-    ["unknown field", { upstreams: [{ ...upstream, comand: "typo" }] }, "upstreams.0"],
-    ["bad port", { server: { port: 70000 }, upstreams: [upstream] }, "server.port"],
+    ["no policy", { upstreams: [upstream] }, "policy"],
+    ["no upstreams", { ...base, upstreams: [] }, "upstreams"],
+    [
+      "underscore in name",
+      { ...base, upstreams: [{ ...upstream, name: "my_email" }] },
+      "upstreams.0.name",
+    ],
+    [
+      "uppercase name",
+      { ...base, upstreams: [{ ...upstream, name: "Email" }] },
+      "upstreams.0.name",
+    ],
+    ["duplicate names", { ...base, upstreams: [upstream, upstream] }, "upstreams.1.name"],
+    ["unknown field", { ...base, upstreams: [{ ...upstream, comand: "typo" }] }, "upstreams.0"],
+    ["bad port", { ...base, server: { port: 70000 }, upstreams: [upstream] }, "server.port"],
   ])("rejects %s with a path in the message", (_label, raw, path) => {
     expect(() => parseConfig(raw, "/")).toThrow(ConfigError);
     expect(() => parseConfig(raw, "/")).toThrow(path);

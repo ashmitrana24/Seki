@@ -9,6 +9,8 @@ import {
   ListToolsRequestSchema,
   McpError,
 } from "@modelcontextprotocol/sdk/types.js";
+import { evaluate, type CompiledPolicy } from "@aaf/policy";
+import type { ArgumentValidator } from "./arguments.js";
 import { denied } from "./denial.js";
 import type { Logger } from "./logger.js";
 import type { ToolRegistry } from "./registry.js";
@@ -17,6 +19,8 @@ import { UpstreamUnavailableError, type UpstreamPool } from "./upstreams.js";
 export interface ProxyContext {
   pool: UpstreamPool;
   registry: ToolRegistry;
+  policy: CompiledPolicy;
+  validator: ArgumentValidator;
   log: Logger;
   /** Authenticated agent that owns this session. */
   agentId: string;
@@ -26,9 +30,9 @@ export interface ProxyContext {
 
 /**
  * One MCP Server instance per agent session (the SDK pattern for stateful streamable HTTP).
- * Authentication happens before this server sees a request (see http.ts). Here: the tool
- * registry gate (only approved definitions are visible or callable). Later phases insert
- * policy, approvals and audit between "resolve tool" and "forward".
+ * Authentication happens before this server sees a request (see http.ts). Per call, in order:
+ * registry gate (approved definition) -> argument validation -> policy -> forward.
+ * Any step that cannot decide denies.
  */
 // eslint-disable-next-line @typescript-eslint/no-deprecated
 export function createProxyServer(ctx: ProxyContext): Server {
@@ -86,10 +90,62 @@ export function createProxyServer(ctx: ProxyContext): Server {
     }
     const tool = registered.tool;
 
+    // FR5: arguments must match the tool's schema; unexpected fields are rejected. Enforced
+    // in dry-run mode too: dry-run is for trialling policy rules, not for malformed input.
+    const callArgs = args ?? {};
+    const check = ctx.validator.check(
+      registered.definitionHash,
+      tool.definition.inputSchema,
+      callArgs,
+    );
+    if (!check.ok) {
+      log.warn({ outcome: "denied", code: "invalid_arguments", error: check.error }, "tools/call");
+      return denied("invalid_arguments", check.error, callId);
+    }
+
+    const evalStarted = performance.now();
+    const decision = evaluate(ctx.policy, {
+      agent: ctx.agentId,
+      tool: name,
+      labels: registered.labels,
+      args: callArgs,
+      session: {},
+    });
+    const decisionLog = {
+      decision: decision.effect,
+      ruleId: decision.ruleId,
+      matched: decision.matched.map((m) => m.id),
+      policyVersion: decision.policyVersion,
+      policyMs: elapsed(evalStarted),
+    };
+    const rule = { ruleId: decision.ruleId, policyVersion: decision.policyVersion };
+
+    if (decision.mode === "dry_run") {
+      if (decision.effect !== "allow") {
+        log.warn({ ...decisionLog, outcome: `would_${decision.effect}` }, "policy dry run");
+      }
+    } else if (decision.effect === "deny") {
+      log.warn({ ...decisionLog, outcome: "denied", code: "policy_deny" }, "tools/call");
+      return denied("policy_deny", decision.reason, callId, rule);
+    } else if (decision.effect === "require_approval") {
+      // No approval service yet (Phase 5): failing closed means denying.
+      log.warn({ ...decisionLog, outcome: "denied", code: "approval_required" }, "tools/call");
+      return denied(
+        "approval_required",
+        `${decision.reason} (requires human approval, which is not available)`,
+        callId,
+        rule,
+      );
+    }
+
     try {
       const result = await ctx.pool.call(tool, args);
       log.info(
-        { outcome: result.isError === true ? "tool_error" : "ok", latencyMs: elapsed(started) },
+        {
+          ...decisionLog,
+          outcome: result.isError === true ? "tool_error" : "ok",
+          latencyMs: elapsed(started),
+        },
         "tools/call",
       );
       return result;

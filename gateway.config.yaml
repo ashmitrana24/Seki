@@ -5,6 +5,8 @@ server:
   host: 127.0.0.1
   port: 8787
 
+policy: policies/demo.yaml
+
 registry:
   # DEV ONLY: auto-approve tools the firewall has never seen. A CHANGED definition of a
   # known tool always needs `pnpm aaf tools approve`, whatever this says.

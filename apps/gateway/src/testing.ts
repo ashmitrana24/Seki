@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { compilePolicy, type CompiledPolicy } from "@aaf/policy";
 import { createStore, type Store } from "@aaf/store";
 import { createTestDatabase, type TestDatabase } from "@aaf/store/testing";
 import { parseConfig, type GatewayConfig } from "./config.js";
@@ -15,14 +16,20 @@ export interface TestGatewayOptions {
   tools?: GatewayConfig["tools"];
   /** Extra upstreams (raw config objects), e.g. test fixture servers. */
   extraUpstreams?: unknown[];
+  /** Default: allow everything, so a test sees plain proxying. */
+  policy?: CompiledPolicy;
+  /** Id of the agent whose token is returned. Default `test-agent`. */
+  agentId?: string;
 }
+
+const ALLOW_ALL = compilePolicy({ version: 1, rules: [{ id: "allow-all", effect: "allow" }] });
 
 export interface TestGateway {
   gateway: Gateway;
   config: GatewayConfig;
   db: TestDatabase;
   store: Store;
-  /** Token for agent `test-agent`. */
+  /** Bearer token of the test agent. */
   token: string;
   url: string;
   close: () => Promise<void>;
@@ -46,17 +53,23 @@ export async function startTestGateway(options: TestGatewayOptions): Promise<Tes
   const db = await createTestDatabase(options.adminDatabaseUrl);
   const store = createStore(db.pool);
   try {
-    const { token } = await store.agents.create("test-agent", "Test agent");
+    const { token } = await store.agents.create(options.agentId ?? "test-agent", "Test agent");
     const config = parseConfig(
       {
         server: { port: 0 },
+        // Only main.ts reads this path; tests pass the compiled policy directly.
+        policy: "policies/demo.yaml",
         registry: { trustOnFirstUse: options.trustOnFirstUse ?? true },
         tools: options.tools ?? {},
         upstreams: [...mockUpstreams(options.outboxPath), ...(options.extraUpstreams ?? [])],
       },
       REPO_ROOT,
     );
-    const gateway = await startGateway(config, { store, log: createLogger({ level: "silent" }) });
+    const gateway = await startGateway(config, {
+      store,
+      policy: options.policy ?? ALLOW_ALL,
+      log: createLogger({ level: "silent" }),
+    });
     return {
       gateway,
       config,

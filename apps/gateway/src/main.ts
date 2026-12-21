@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { loadPolicy } from "@aaf/policy";
 import { createPool, createStore } from "@aaf/store";
 import { loadConfigFile } from "./config.js";
 import { startGateway } from "./gateway.js";
@@ -16,7 +18,8 @@ const dbPool = createPool(databaseUrl);
 
 try {
   const config = await loadConfigFile(configPath);
-  const gateway = await startGateway(config, { store: createStore(dbPool), log });
+  const policy = loadPolicy(await readFile(config.policy, "utf8"));
+  const gateway = await startGateway(config, { store: createStore(dbPool), policy, log });
   log.info({ url: `${gateway.url}/mcp`, configPath }, "gateway listening");
 
   const shutdown = (signal: string) => {
