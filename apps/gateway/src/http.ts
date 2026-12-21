@@ -114,6 +114,23 @@ export function createHttpApp({ config, pool, registry, store, policy, validator
       session = undefined;
     }
 
+    // 3. Kill switch (FR10): a session revoked with `aaf sessions revoke` is cut off on its
+    //    next request. Closing the transport drops its state; later requests get 404.
+    if (session !== undefined && sessionId !== undefined) {
+      let revoked: boolean;
+      try {
+        revoked = await store.sessions.isRevoked(sessionId);
+      } catch (err) {
+        log.error({ err, sessionId }, "session check unavailable");
+        return sendJsonRpcError(reply, 503, -32000, "Session check unavailable");
+      }
+      if (revoked) {
+        log.warn({ sessionId, agentId }, "revoked session cut off");
+        await session.transport.close();
+        return sendJsonRpcError(reply, 403, -32000, "Forbidden: session revoked");
+      }
+    }
+
     if (session === undefined) {
       if (sessionId !== undefined) {
         return sendJsonRpcError(reply, 404, -32001, "Session not found");
@@ -151,6 +168,8 @@ export function createHttpApp({ config, pool, registry, store, policy, validator
         policy,
         validator,
         tracker,
+        store,
+        approvals: config.approvals,
         log,
         agentId: owner,
         sessionId: () => transport.sessionId,

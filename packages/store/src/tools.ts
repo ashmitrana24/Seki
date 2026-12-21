@@ -1,4 +1,4 @@
-import type { Pool } from "./db.js";
+import type { Queryable } from "./db.js";
 
 export type ToolStatus = "pending" | "approved" | "rejected";
 
@@ -39,7 +39,7 @@ const COLUMNS =
   "tool_name, definition_hash, definition, status, flags, first_seen_at, decided_at, decided_by";
 
 export class ToolStore {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly db: Queryable) {}
 
   /**
    * Record that an upstream currently advertises this definition and return its status.
@@ -49,7 +49,7 @@ export class ToolStore {
    * that is the rug-pull defence, and no flag turns it off.
    */
   async observe(obs: Observation, trustOnFirstUse: boolean): Promise<ToolStatus> {
-    const result = await this.pool.query<{ status: ToolStatus }>(
+    const result = await this.db.query<{ status: ToolStatus }>(
       `WITH known AS (
          SELECT EXISTS (SELECT 1 FROM tool_definitions WHERE tool_name = $1) AS seen
        ), ins AS (
@@ -83,7 +83,7 @@ export class ToolStore {
   async list(
     filter: { status?: ToolStatus; toolName?: string } = {},
   ): Promise<ToolDefinitionRecord[]> {
-    const result = await this.pool.query<Row>(
+    const result = await this.db.query<Row>(
       `SELECT ${COLUMNS} FROM tool_definitions
         WHERE ($1::text IS NULL OR status = $1) AND ($2::text IS NULL OR tool_name = $2)
         ORDER BY tool_name, first_seen_at`,
@@ -103,7 +103,7 @@ export class ToolStore {
     decision: "approved" | "rejected",
     decidedBy: string,
   ): Promise<ToolDefinitionRecord> {
-    const result = await this.pool.query<Row>(
+    const result = await this.db.query<Row>(
       `UPDATE tool_definitions
           SET status = $3, decided_at = now(), decided_by = $4
         WHERE tool_name = $1 AND definition_hash = $2 AND status = 'pending'

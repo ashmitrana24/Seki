@@ -1,12 +1,22 @@
+import { readFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { Command } from "commander";
+import { loadPolicy } from "@aaf/policy";
 import { createPool, createStore, migrate, type Store } from "@aaf/store";
 import {
   agentsCreate,
+  approvalsDecide,
+  approvalsList,
+  approvalsShow,
   agentsList,
   agentsRevoke,
   agentsToken,
+  auditExport,
+  auditVerify,
   CliError,
+  replay,
+  sessionsList,
+  sessionsRevoke,
   toolsDecide,
   toolsList,
   toolsShow,
@@ -58,12 +68,12 @@ agents
   .description("create an agent and print its first bearer token")
   .option("--name <name>", "display name")
   .action((id: string, opts: { name?: string }) =>
-    withStore((s) => agentsCreate(s, io, id, opts.name)),
+    withStore((s) => agentsCreate(s, io, id, opts.name, operator())),
   );
 agents
   .command("token <id>")
   .description("issue an additional token (for rotation)")
-  .action((id: string) => withStore((s) => agentsToken(s, io, id)));
+  .action((id: string) => withStore((s) => agentsToken(s, io, id, operator())));
 agents
   .command("list")
   .description("list agents")
@@ -71,7 +81,7 @@ agents
 agents
   .command("revoke <id>")
   .description("revoke an agent and all its tokens")
-  .action((id: string) => withStore((s) => agentsRevoke(s, io, id)));
+  .action((id: string) => withStore((s) => agentsRevoke(s, io, id, operator())));
 
 const tools = program.command("tools").description("review upstream tool definitions (pinning)");
 tools
@@ -95,6 +105,63 @@ for (const [verb, decision] of [
       withStore((s) => toolsDecide(s, io, decision, name, opts.hash, operator())),
     );
 }
+
+const approvals = program.command("approvals").description("decide calls held for a human");
+approvals
+  .command("list")
+  .description("list approval requests (pending by default)")
+  .option("--status <status>", "pending | approved | denied | expired | consumed", "pending")
+  .action((opts: { status: string }) => withStore((s) => approvalsList(s, io, opts.status)));
+approvals
+  .command("show <id>")
+  .description("show the exact call, the rule and the session state")
+  .action((id: string) => withStore((s) => approvalsShow(s, io, id)));
+approvals
+  .command("approve <id>")
+  .description("let the call run, once")
+  .option("--note <text>", "why")
+  .action((id: string, opts: { note?: string }) =>
+    withStore((s) => approvalsDecide(s, io, "approved", id, operator(), opts.note)),
+  );
+approvals
+  .command("deny <id>")
+  .description("refuse the call")
+  .option("--note <text>", "why")
+  .action((id: string, opts: { note?: string }) =>
+    withStore((s) => approvalsDecide(s, io, "denied", id, operator(), opts.note)),
+  );
+
+const sessions = program.command("sessions").description("list sessions; kill switch");
+sessions
+  .command("list")
+  .description("list recent sessions")
+  .option("--agent <id>", "only this agent's sessions")
+  .action((opts: { agent?: string }) => withStore((s) => sessionsList(s, io, opts.agent)));
+sessions
+  .command("revoke <id>")
+  .description("cut a session off on its next request and expire its approvals")
+  .action((id: string) => withStore((s) => sessionsRevoke(s, io, id, operator())));
+
+const audit = program.command("audit").description("the tamper-evident audit log");
+audit
+  .command("verify")
+  .description("check the hash chain and print its head hash")
+  .action(() => withStore((s) => auditVerify(s, io)));
+audit
+  .command("export")
+  .description("write events as JSON Lines to stdout")
+  .option("--session <id>", "only this session's events")
+  .action((opts: { session?: string }) => withStore((s) => auditExport(s, io, opts.session)));
+
+program
+  .command("replay")
+  .description("re-decide a recorded session's calls under another policy")
+  .requiredOption("--session <id>", "session to replay")
+  .requiredOption("--policy <file>", "policy YAML to replay against")
+  .action(async (opts: { session: string; policy: string }) => {
+    const policy = loadPolicy(await readFile(opts.policy, "utf8"));
+    await withStore((s) => replay(s, io, opts.session, policy));
+  });
 
 program.parseAsync().catch((err: unknown) => {
   const message = err instanceof Error ? err.message : String(err);

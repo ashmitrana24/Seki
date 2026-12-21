@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { sha256Hex } from "@aaf/shared";
-import type { Pool } from "./db.js";
+import type { Queryable } from "./db.js";
 
 export const AGENT_ID = /^[a-z][a-z0-9-]{0,62}$/;
 const TOKEN_PREFIX = "aaf_";
@@ -24,8 +24,9 @@ export class AgentStoreError extends Error {
 }
 
 /** 32 random bytes -> 43 base64url chars. Not guessable, safe in headers. */
-function generateToken(): string {
-  return `${TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
+function newToken(agentId: string): IssuedToken {
+  const token = `${TOKEN_PREFIX}${randomBytes(32).toString("base64url")}`;
+  return { agentId, token, tokenPrefix: token.slice(0, 10) };
 }
 
 export function hashToken(token: string): string {
@@ -33,7 +34,7 @@ export function hashToken(token: string): string {
 }
 
 export class AgentStore {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly db: Queryable) {}
 
   /** Create an agent and issue its first token. */
   async create(id: string, displayName: string): Promise<IssuedToken> {
@@ -42,23 +43,19 @@ export class AgentStore {
         `invalid agent id '${id}': use lowercase letters, digits and '-', starting with a letter`,
       );
     }
-    const client = await this.pool.connect();
-    try {
-      await client.query("BEGIN");
-      const inserted = await client.query(
-        "INSERT INTO agents (id, display_name) VALUES ($1, $2) ON CONFLICT (id) DO NOTHING",
-        [id, displayName],
-      );
-      if (inserted.rowCount === 0) throw new AgentStoreError(`agent '${id}' already exists`);
-      const issued = await this.insertToken(client, id);
-      await client.query("COMMIT");
-      return issued;
-    } catch (err) {
-      await client.query("ROLLBACK");
-      throw err;
-    } finally {
-      client.release();
-    }
+    // One statement, so it is atomic on its own and also composes inside a transaction.
+    const token = newToken(id);
+    const inserted = await this.db.query(
+      `WITH agent AS (
+         INSERT INTO agents (id, display_name) VALUES ($1, $2)
+         ON CONFLICT (id) DO NOTHING RETURNING id
+       )
+       INSERT INTO agent_tokens (token_hash, agent_id, token_prefix)
+       SELECT $3, id, $4 FROM agent`,
+      [id, displayName, hashToken(token.token), token.tokenPrefix],
+    );
+    if (inserted.rowCount === 0) throw new AgentStoreError(`agent '${id}' already exists`);
+    return token;
   }
 
   /** Issue an additional token (rotation: issue new, then revoke old). */
@@ -66,17 +63,16 @@ export class AgentStore {
     const agent = await this.get(agentId);
     if (agent === null) throw new AgentStoreError(`agent '${agentId}' not found`);
     if (agent.revokedAt !== null) throw new AgentStoreError(`agent '${agentId}' is revoked`);
-    return this.insertToken(this.pool, agentId);
+    return this.insertToken(agentId);
   }
 
-  private async insertToken(db: Pick<Pool, "query">, agentId: string): Promise<IssuedToken> {
-    const token = generateToken();
-    const tokenPrefix = token.slice(0, 10);
-    await db.query(
+  private async insertToken(agentId: string): Promise<IssuedToken> {
+    const issued = newToken(agentId);
+    await this.db.query(
       "INSERT INTO agent_tokens (token_hash, agent_id, token_prefix) VALUES ($1, $2, $3)",
-      [hashToken(token), agentId, tokenPrefix],
+      [hashToken(issued.token), agentId, issued.tokenPrefix],
     );
-    return { agentId, token, tokenPrefix };
+    return issued;
   }
 
   /**
@@ -86,7 +82,7 @@ export class AgentStore {
    */
   async authenticate(token: string): Promise<string | null> {
     if (!token.startsWith(TOKEN_PREFIX) || token.length > 200) return null;
-    const result = await this.pool.query<{ agent_id: string }>(
+    const result = await this.db.query<{ agent_id: string }>(
       `SELECT t.agent_id
          FROM agent_tokens t
          JOIN agents a ON a.id = t.agent_id
@@ -97,7 +93,7 @@ export class AgentStore {
   }
 
   async get(id: string): Promise<Agent | null> {
-    const result = await this.pool.query<AgentRow>(
+    const result = await this.db.query<AgentRow>(
       "SELECT id, display_name, created_at, revoked_at FROM agents WHERE id = $1",
       [id],
     );
@@ -106,19 +102,37 @@ export class AgentStore {
   }
 
   async list(): Promise<Agent[]> {
-    const result = await this.pool.query<AgentRow>(
+    const result = await this.db.query<AgentRow>(
       "SELECT id, display_name, created_at, revoked_at FROM agents ORDER BY id",
     );
     return result.rows.map(toAgent);
   }
 
-  /** Revoke an agent: all its tokens stop working on the next request. Idempotent. */
-  async revoke(id: string): Promise<boolean> {
-    const result = await this.pool.query(
-      "UPDATE agents SET revoked_at = COALESCE(revoked_at, now()) WHERE id = $1",
+  /** True if the agent exists and is not revoked (re-checked before running an approved call). */
+  async isActive(id: string): Promise<boolean> {
+    const result = await this.db.query(
+      "SELECT 1 FROM agents WHERE id = $1 AND revoked_at IS NULL",
       [id],
     );
     return result.rowCount === 1;
+  }
+
+  /**
+   * Revoke an agent: all its tokens stop working on the next request, and its open
+   * approvals (pending, or approved but unused) expire. Idempotent.
+   */
+  async revoke(id: string): Promise<boolean> {
+    const result = await this.db.query<{ found: boolean }>(
+      `WITH agent AS (
+         UPDATE agents SET revoked_at = COALESCE(revoked_at, now()) WHERE id = $1 RETURNING id
+       ), expired AS (
+         UPDATE approvals SET status = 'expired'
+          WHERE agent_id IN (SELECT id FROM agent) AND status IN ('pending', 'approved')
+       )
+       SELECT EXISTS (SELECT 1 FROM agent) AS found`,
+      [id],
+    );
+    return result.rows[0]?.found === true;
   }
 }
 

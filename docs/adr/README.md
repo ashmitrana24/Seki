@@ -17,3 +17,5 @@ Each significant decision gets a short record: context, decision, alternatives, 
 | [0011](0011-tool-registry-labels-and-pinning.md) | Capability labels in config; definition pinning (rug-pull defence)               |
 | [0012](0012-policy-semantics.md)                 | Policy semantics (precedence, proof-required conditions) and argument validation |
 | [0013](0013-session-state-trifecta-budgets.md)   | Session state as policy input: trifecta guard, budgets, rate limits              |
+| [0014](0014-approvals.md)                        | Human approvals: hold then retry, single-use, bound to the exact call            |
+| [0015](0015-audit-log-replay-kill-switch.md)     | Hash-chained audit log, replay from recorded inputs, session kill switch         |

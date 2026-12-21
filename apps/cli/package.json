@@ -8,6 +8,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@aaf/policy": "workspace:*",
     "@aaf/shared": "workspace:*",
     "@aaf/store": "workspace:*",
     "commander": "15.1.0"

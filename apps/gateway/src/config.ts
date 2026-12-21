@@ -86,6 +86,16 @@ const configSchema = z
       })
       .strict()
       .prefault({}),
+    /** Human approvals (FR6). The hold stays under MCP clients' ~60 s request timeout. */
+    approvals: z
+      .object({
+        /** How long a call waits for a decision before "pending, retry the same call". */
+        holdSeconds: z.number().min(0).max(55).default(25),
+        /** How long a request stays open for a decision (and a decision stays usable). */
+        ttlSeconds: z.number().int().min(10).max(86_400).default(600),
+      })
+      .strict()
+      .prefault({}),
     /** Policy file (YAML), relative to this config file. */
     policy: z.string().min(1),
     /** Labels per namespaced tool. Unlisted tools get every label (treated as high risk). */

@@ -96,9 +96,9 @@ describe("policy enforcement (FR2) and argument validation (FR5)", () => {
     expect(meta(r)).toMatchObject({ code: "policy_deny", ruleId: "home-only" });
   });
 
-  it("fails closed on require_approval while no approval service exists", async () => {
+  it("holds require_approval calls for a human instead of running them", async () => {
     const r = await h.call("files__read_file", { path: "private/salaries.csv" });
-    expect(meta(r)).toMatchObject({ code: "approval_required", ruleId: "salaries-need-approval" });
+    expect(meta(r)).toMatchObject({ code: "approval_pending", ruleId: "salaries-need-approval" });
   });
 
   it.each([

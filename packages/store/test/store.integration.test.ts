@@ -124,3 +124,49 @@ describe("ToolStore (FR7 pinning)", () => {
     ).rejects.toThrow(/tool_definitions_decision_consistent/);
   });
 });
+
+describe("kill switch (FR10)", () => {
+  const request = (sessionId: string, agentId: string, hashChar: string) =>
+    store.approvals.openOrAttach({
+      sessionId,
+      agentId,
+      tool: "email__send_email",
+      args: {},
+      bindingHash: hashChar.repeat(64),
+      ruleId: "r",
+      reason: "r",
+      policyVersion: "v",
+      sessionSummary: {},
+      ttlSeconds: 600,
+    });
+
+  it("revoking a session marks it revoked and expires its open approvals", async () => {
+    await store.agents.create("kill-agent", "x");
+    const id = "55555555-5555-4555-8555-555555555555";
+    await store.sessions.create(id, "kill-agent", null);
+    const pending = await request(id, "kill-agent", "5");
+
+    expect(await store.sessions.isRevoked(id)).toBe(false);
+    expect(await store.sessions.revoke(id)).toBe(true);
+    expect(await store.sessions.isRevoked(id)).toBe(true);
+    expect((await store.approvals.get(pending.id))?.status).toBe("expired");
+    expect((await store.sessions.list({ agentId: "kill-agent" }))[0]?.revokedAt).not.toBeNull();
+
+    expect(await store.sessions.revoke("66666666-6666-4666-8666-666666666666")).toBe(false);
+    expect(await store.sessions.revoke("not-a-uuid")).toBe(false);
+    expect(await store.sessions.isRevoked("66666666-6666-4666-8666-666666666666")).toBe(true);
+  });
+
+  it("revoking an agent expires its approvals, approved-but-unused ones included", async () => {
+    await store.agents.create("kill-agent-2", "x");
+    const id = "77777777-7777-4777-8777-777777777777";
+    await store.sessions.create(id, "kill-agent-2", null);
+    const approved = await request(id, "kill-agent-2", "7");
+    await store.approvals.decide(approved.id, "approved", "alice");
+
+    expect(await store.agents.revoke("kill-agent-2")).toBe(true);
+    expect(await store.approvals.consume(approved.id)).toBe(false);
+    expect((await store.approvals.get(approved.id))?.status).toBe("expired");
+    expect(await store.agents.revoke("nobody")).toBe(false);
+  });
+});
