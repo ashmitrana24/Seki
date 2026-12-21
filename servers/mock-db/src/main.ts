@@ -3,4 +3,7 @@
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createMockDbServer } from "./server.js";
 
-await createMockDbServer().connect(new StdioServerTransport());
+const changesPath = process.env["AAF_DB_CHANGES_PATH"];
+await createMockDbServer(changesPath === undefined ? {} : { changesPath }).connect(
+  new StdioServerTransport(),
+);

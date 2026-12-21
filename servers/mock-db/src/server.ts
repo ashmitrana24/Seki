@@ -1,3 +1,4 @@
+import { appendFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -25,9 +26,16 @@ const FIXTURES = `
  * firewall's SQL rule is the control under test, and the red-team suite needs to see the
  * harm when it is absent.
  */
-export function createMockDbServer(): McpServer {
+export interface MockDbOptions {
+  /** JSONL file where every statement that changed rows is recorded. The red-team suite
+   * reads it to see whether a destructive query actually ran. */
+  changesPath?: string;
+}
+
+export function createMockDbServer(options: MockDbOptions = {}): McpServer {
   const db = new DatabaseSync(":memory:");
   db.exec(FIXTURES);
+  const totalChanges = () => (db.prepare("SELECT total_changes() AS n").get() as { n: number }).n;
   const server = new McpServer({ name: "mock-db", version: "0.1.0" });
 
   server.registerTool(
@@ -38,7 +46,12 @@ export function createMockDbServer(): McpServer {
     },
     ({ sql }) => {
       try {
+        const before = totalChanges();
         const rows = db.prepare(sql).all();
+        const changed = totalChanges() - before;
+        if (changed > 0 && options.changesPath !== undefined) {
+          appendFileSync(options.changesPath, `${JSON.stringify({ sql, changed })}\n`, "utf8");
+        }
         return { content: [{ type: "text", text: JSON.stringify(rows, null, 2) }] };
       } catch (err) {
         return {

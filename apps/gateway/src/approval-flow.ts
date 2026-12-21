@@ -6,6 +6,7 @@ export type ApprovalOutcome =
   | { kind: "approved"; approval: Approval }
   | { kind: "denied"; approval: Approval }
   | { kind: "expired"; approval: Approval }
+  | { kind: "consumed"; approval: Approval }
   | { kind: "pending"; approval: Approval };
 
 /**
@@ -27,10 +28,11 @@ export async function holdForDecision(
   for (;;) {
     if (current.status === "approved") return { kind: "approved", approval: current };
     if (current.status === "denied") return { kind: "denied", approval: current };
+    // An identical call that was waiting on the same request used it first.
+    if (current.status === "consumed") return { kind: "consumed", approval: current };
     if (current.status === "expired" || current.expiresAt.getTime() <= Date.now()) {
       return { kind: "expired", approval: current };
     }
-    if (current.status !== "pending") return { kind: "expired", approval: current };
     if (Date.now() >= deadline || signal.aborted) return { kind: "pending", approval: current };
 
     await sleep(Math.min(POLL_MS, Math.max(0, deadline - Date.now())), signal);

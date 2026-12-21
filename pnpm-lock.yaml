@@ -144,6 +144,30 @@ importers:
         specifier: 8.23.1
         version: 8.23.1
 
+  redteam:
+    dependencies:
+      '@aaf/demo-agent':
+        specifier: workspace:*
+        version: link:../apps/demo-agent
+      '@aaf/gateway':
+        specifier: workspace:*
+        version: link:../apps/gateway
+      '@aaf/policy':
+        specifier: workspace:*
+        version: link:../packages/policy
+      '@aaf/store':
+        specifier: workspace:*
+        version: link:../packages/store
+      '@modelcontextprotocol/sdk':
+        specifier: 1.32.3
+        version: 1.32.3(zod@4.6.7)
+      yaml:
+        specifier: 2.9.1
+        version: 2.9.1
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+
   servers/mock-db:
     dependencies:
       '@modelcontextprotocol/sdk':
