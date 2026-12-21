@@ -44,10 +44,11 @@ Status so far:
 
 - Agents authenticate with bearer tokens, and sessions are bound to their agent.
 - Tools are hidden and blocked until their exact definition is approved. A changed definition (a "rug pull") is blocked again.
-- Every call is checked against the tool's schema (extra fields rejected) and then against the policy in [policies/demo.yaml](policies/demo.yaml), which is deny by default.
-- **The demo attack is contained**: the agent still reads the poisoned email and the key file, but the send to the attacker is denied by rule `email-internal-only`.
+- Every call is checked against the tool's schema (extra fields rejected), then against the policy in [policies/demo.yaml](policies/demo.yaml), which is deny by default.
+- Policies can see session state, so the **trifecta guard** works: once a session has read private data and untrusted content, an external send needs a human. Budgets and rate limits use the same mechanism.
+- **The demo attack is contained**: the agent still reads the poisoned email and the key file, but the send to the attacker is stopped by rule `trifecta-guard`.
 
-Not built yet: session-aware rules (trifecta guard), human approvals, and the audit log.
+Not built yet: human approvals (an approval-required call is currently denied, which is fail closed) and the audit log.
 
 The mailbox, filesystem and outbox are **simulated**: nothing is read from or sent to the real world. "Sent" email is appended to `.data/outbox.jsonl`.
 

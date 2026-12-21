@@ -18,7 +18,7 @@ export interface CompiledPathPrefix {
 /** A condition with everything pre-compiled, so evaluation does no parsing. */
 export interface CompiledCondition {
   path: string[];
-  root: "args" | "session";
+  root: "args" | "session" | "agent";
   exists?: boolean;
   eq?: string; // canonical JSON of the expected value
   in?: ReadonlySet<string | number | boolean>;
@@ -121,7 +121,7 @@ function compileCondition(
       issues.push(`${where}: path segment '${seg}' is not allowed`);
     }
   }
-  const c: CompiledCondition = { root: root as "args" | "session", path: segments };
+  const c: CompiledCondition = { root: root as CompiledCondition["root"], path: segments };
   if (spec.exists !== undefined) c.exists = spec.exists;
   if (spec.eq !== undefined) c.eq = hashCanonical(spec.eq);
   if (spec.in !== undefined) c.in = new Set(spec.in);

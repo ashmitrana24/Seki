@@ -16,3 +16,4 @@ Each significant decision gets a short record: context, decision, alternatives, 
 | [0010](0010-agent-identity-and-sessions.md)      | Agent identity, hashed bearer tokens, session binding                            |
 | [0011](0011-tool-registry-labels-and-pinning.md) | Capability labels in config; definition pinning (rug-pull defence)               |
 | [0012](0012-policy-semantics.md)                 | Policy semantics (precedence, proof-required conditions) and argument validation |
+| [0013](0013-session-state-trifecta-budgets.md)   | Session state as policy input: trifecta guard, budgets, rate limits              |

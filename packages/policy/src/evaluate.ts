@@ -14,8 +14,10 @@ export interface EvalInput {
   tool: string;
   labels: readonly CapabilityLabel[];
   args: Readonly<Record<string, unknown>>;
-  /** Session state snapshot (filled in by the gateway's session tracker). */
+  /** Session state snapshot, counting this call (filled in by the gateway's tracker). */
   session: Readonly<Record<string, unknown>>;
+  /** Per-agent counters across the agent's sessions, counting this call. */
+  agentState: Readonly<Record<string, unknown>>;
 }
 
 export interface Decision {
@@ -92,7 +94,8 @@ interface Resolved {
 
 /** Walk a path through plain data, own properties only (no prototype tricks). */
 function resolve(c: CompiledCondition, input: EvalInput): Resolved {
-  let current: unknown = c.root === "args" ? input.args : input.session;
+  let current: unknown =
+    c.root === "args" ? input.args : c.root === "session" ? input.session : input.agentState;
   for (const seg of c.path) {
     if (Array.isArray(current) && /^\d+$/.test(seg)) {
       const i = Number(seg);

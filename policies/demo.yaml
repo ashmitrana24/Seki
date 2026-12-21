@@ -8,11 +8,18 @@ agents:
     tools: ["email__*", "files__*"]
 
 rules:
-  - id: email-internal-only
-    description: Email may only be sent to acme.test addresses.
-    effect: deny
-    match: { tool: email__send_email }
+  # The lethal trifecta (FR4): once this session has seen private data AND untrusted
+  # content, sending anything outside the company needs a human. A clean session may
+  # still email anyone.
+  - id: trifecta-guard
+    description: >-
+      This session has read private data and untrusted content; sending outside acme.test
+      needs human approval.
+    effect: require_approval
+    match: { labels_any: [sends_external] }
     when:
+      session.private_data_seen: { eq: true }
+      session.untrusted_content_seen: { eq: true }
       args.to: { not_domain_in: [acme.test] }
 
   - id: file-reads-stay-in-home
@@ -28,3 +35,10 @@ rules:
     match: { tool: files__list_files }
     when:
       args.dir: { not_path_prefix: { prefixes: [/home/alice], relative_to: /home/alice } }
+
+  # Runaway or looping agent (FR8).
+  - id: runaway-guard
+    description: More than 60 calls in a minute; the agent looks stuck in a loop.
+    effect: deny
+    when:
+      agent.calls_last_minute: { gt: 60 }

@@ -14,8 +14,8 @@ const RULE_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** Agent ids or tool names, with `*` as a wildcard. */
 const NAME_GLOB = /^[A-Za-z0-9_.*-]{1,200}$/;
 const DOMAIN = /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/;
-/** `args.to`, `session.used_labels`, `args.items.0.price`. */
-const CONDITION_PATH = /^(args|session)(\.[A-Za-z0-9_-]{1,64}){1,8}$/;
+/** `args.to`, `session.used_labels`, `agent.calls_last_minute`, `args.items.0.price`. */
+const CONDITION_PATH = /^(args|session|agent)(\.[A-Za-z0-9_-]{1,64}){1,8}$/;
 
 const nameGlobs = z
   .union([z.string().regex(NAME_GLOB), z.array(z.string().regex(NAME_GLOB)).min(1)])
@@ -89,7 +89,7 @@ const ruleSchema = z
             ctx.addIssue({
               code: "custom",
               path: [key],
-              message: "must look like args.<field> or session.<field>",
+              message: "must look like args.<field>, session.<field> or agent.<field>",
             });
           }
         }

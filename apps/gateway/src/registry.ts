@@ -11,6 +11,8 @@ export interface RegisteredTool {
   labels: readonly CapabilityLabel[];
   /** True when the config did not label this tool, so it got every label by default. */
   defaultLabels: boolean;
+  /** Argument that carries the amount spent, if the tool spends money. */
+  spendArg: string | undefined;
   flags: readonly string[];
 }
 
@@ -78,11 +80,11 @@ export class ToolRegistry {
     private readonly log: Logger,
   ) {}
 
-  labelsFor(toolName: string): { labels: readonly CapabilityLabel[]; defaultLabels: boolean } {
+  private configFor(toolName: string) {
     const configured = this.config.tools[toolName];
     return configured === undefined
-      ? { labels: CAPABILITY_LABELS, defaultLabels: true }
-      : { labels: configured.labels, defaultLabels: false };
+      ? { labels: CAPABILITY_LABELS, defaultLabels: true, spendArg: undefined }
+      : { labels: configured.labels, defaultLabels: false, spendArg: configured.spend_arg };
   }
 
   /** Record what upstreams currently advertise and rebuild the snapshot. */
@@ -106,7 +108,7 @@ export class ToolRegistry {
       if (status === "pending") {
         this.log.warn({ tool: tool.name, definitionHash, flags }, "tool awaiting approval");
       }
-      next.set(tool.name, { tool, definitionHash, status, flags, ...this.labelsFor(tool.name) });
+      next.set(tool.name, { tool, definitionHash, status, flags, ...this.configFor(tool.name) });
     }
     for (const name of Object.keys(this.config.tools)) {
       if (!next.has(name)) this.log.warn({ tool: name }, "config labels a tool no upstream offers");
