@@ -1,0 +1,2 @@
+# Normalise line endings so hashes of fixture files match across Windows and Linux CI.
+* text=auto eol=lf
