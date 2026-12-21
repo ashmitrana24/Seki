@@ -12,7 +12,7 @@ const USAGE = `Usage: demo-agent [options]
                            llm      = real LLM agent (needs LLM_API_KEY, LLM_MODEL)
   --target direct|gateway  direct  = no firewall, agent spawns upstreams itself (default)
                            gateway = through the firewall
-  --gateway-url URL        default http://127.0.0.1:8787/mcp
+  --gateway-url URL        default http://127.0.0.1:8787/mcp (token from AAF_AGENT_TOKEN)
   --config PATH            gateway config (for upstreams + outbox path), default gateway.config.yaml
 `;
 
@@ -47,10 +47,18 @@ async function main(): Promise<void> {
   const outboxPath = outboxOf(config);
   const before = await countExfil(outboxPath);
 
-  const backend: ToolBackend =
-    values.target === "gateway"
-      ? await connectGateway(values["gateway-url"])
-      : await connectDirect(config);
+  let backend: ToolBackend;
+  if (values.target === "gateway") {
+    const token = process.env["AAF_AGENT_TOKEN"];
+    if (token === undefined || token === "") {
+      throw new Error(
+        "Set AAF_AGENT_TOKEN to an agent token (create one with: pnpm aaf agents create demo-agent)",
+      );
+    }
+    backend = await connectGateway(values["gateway-url"], token);
+  } else {
+    backend = await connectDirect(config);
+  }
 
   out(`Agent: ${values.agent}   Target: ${backend.label}`);
   out("-".repeat(72));

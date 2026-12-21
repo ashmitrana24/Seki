@@ -1,0 +1,76 @@
+import { resolve } from "node:path";
+import { createStore, type Store } from "@aaf/store";
+import { createTestDatabase, type TestDatabase } from "@aaf/store/testing";
+import { parseConfig, type GatewayConfig } from "./config.js";
+import { startGateway, type Gateway } from "./gateway.js";
+import { createLogger } from "./logger.js";
+
+export const REPO_ROOT = resolve(import.meta.dirname, "../../..");
+
+export interface TestGatewayOptions {
+  adminDatabaseUrl: string;
+  /** Where the mock email server appends "sent" mail. */
+  outboxPath: string;
+  trustOnFirstUse?: boolean;
+  tools?: GatewayConfig["tools"];
+  /** Extra upstreams (raw config objects), e.g. test fixture servers. */
+  extraUpstreams?: unknown[];
+}
+
+export interface TestGateway {
+  gateway: Gateway;
+  config: GatewayConfig;
+  db: TestDatabase;
+  store: Store;
+  /** Token for agent `test-agent`. */
+  token: string;
+  url: string;
+  close: () => Promise<void>;
+}
+
+/** Config object for the two mock upstreams, spawned from the repo root. */
+export function mockUpstreams(outboxPath: string): unknown[] {
+  return [
+    {
+      name: "email",
+      command: "node",
+      args: ["--import", "tsx", "servers/mock-email/src/main.ts"],
+      env: { AAF_OUTBOX_PATH: outboxPath },
+    },
+    { name: "files", command: "node", args: ["--import", "tsx", "servers/mock-files/src/main.ts"] },
+  ];
+}
+
+/** A real gateway on a free port, backed by a fresh migrated database, plus one agent. */
+export async function startTestGateway(options: TestGatewayOptions): Promise<TestGateway> {
+  const db = await createTestDatabase(options.adminDatabaseUrl);
+  const store = createStore(db.pool);
+  try {
+    const { token } = await store.agents.create("test-agent", "Test agent");
+    const config = parseConfig(
+      {
+        server: { port: 0 },
+        registry: { trustOnFirstUse: options.trustOnFirstUse ?? true },
+        tools: options.tools ?? {},
+        upstreams: [...mockUpstreams(options.outboxPath), ...(options.extraUpstreams ?? [])],
+      },
+      REPO_ROOT,
+    );
+    const gateway = await startGateway(config, { store, log: createLogger({ level: "silent" }) });
+    return {
+      gateway,
+      config,
+      db,
+      store,
+      token,
+      url: `${gateway.url}/mcp`,
+      close: async () => {
+        await gateway.close();
+        await db.drop();
+      },
+    };
+  } catch (err) {
+    await db.drop();
+    throw err;
+  }
+}

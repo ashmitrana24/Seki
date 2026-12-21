@@ -5,6 +5,19 @@ server:
   host: 127.0.0.1
   port: 8787
 
+registry:
+  # DEV ONLY: auto-approve tools the firewall has never seen. A CHANGED definition of a
+  # known tool always needs `pnpm aaf tools approve`, whatever this says.
+  trustOnFirstUse: true
+
+# Capability labels (FR3). Policies (Phase 3) refer to these labels. A tool missing here gets
+# every label, i.e. it is treated as high risk until someone labels it.
+tools:
+  email__read_inbox: { labels: [ingests_untrusted, reads_private] }
+  email__send_email: { labels: [sends_external] }
+  files__read_file: { labels: [reads_private] }
+  files__list_files: { labels: [reads_private] }
+
 upstreams:
   - name: email
     command: node

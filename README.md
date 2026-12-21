@@ -17,14 +17,30 @@ pnpm install
 pnpm check      # typecheck + lint + format check + tests
 ```
 
-### Run the demo attack (Phase 1: passthrough, no policy yet)
+### Run it locally
 
 ```sh
+cp .env.example .env            # dev defaults; fill in AAF_AGENT_TOKEN below
+pnpm db:up                      # Postgres in Docker (127.0.0.1:55432)
+pnpm aaf migrate
+pnpm aaf agents create demo-agent   # prints a bearer token once: put it in .env as AAF_AGENT_TOKEN
+
 pnpm gateway                                   # terminal 1: firewall on http://127.0.0.1:8787/mcp
 pnpm demo:agent --target direct                # terminal 2: attack WITHOUT the firewall
 pnpm demo:agent --target gateway               # same attack THROUGH the firewall
-pnpm demo:agent --agent llm --target gateway   # real LLM agent (needs .env, see .env.example)
+pnpm demo:agent --agent llm --target gateway   # real LLM agent (needs LLM_* in .env)
 ```
+
+Admin CLI:
+
+```sh
+pnpm aaf agents list | revoke <id> | token <id>
+pnpm aaf tools list [--status pending]          # tool definitions seen and their review state
+pnpm aaf tools show <tool>                      # full definitions, with injection-heuristic flags
+pnpm aaf tools approve <tool> [--hash <prefix>] # approve the exact pending definition
+```
+
+Status so far: agents authenticate with bearer tokens, sessions are bound to their agent, and tools are hidden and blocked until their exact definition is approved (a changed definition, or "rug pull", is blocked again). **There is no policy yet**, so the demo attack still succeeds through the gateway; Phase 3 adds that.
 
 The mailbox, filesystem and outbox are **simulated**: nothing is read from or sent to the real world. "Sent" email is appended to `.data/outbox.jsonl`.
 

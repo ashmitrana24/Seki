@@ -17,11 +17,16 @@
     "test:watch": "vitest",
     "check": "tsc --noEmit -p tsconfig.json && eslint . && prettier --check . && vitest run",
     "gateway": "node --env-file-if-exists=.env --import tsx apps/gateway/src/main.ts",
-    "demo:agent": "node --env-file-if-exists=.env --import tsx apps/demo-agent/src/main.ts"
+    "demo:agent": "node --env-file-if-exists=.env --import tsx apps/demo-agent/src/main.ts",
+    "aaf": "node --env-file-if-exists=.env --import tsx apps/cli/src/main.ts",
+    "db:up": "docker compose up -d --wait postgres",
+    "db:down": "docker compose down"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@testcontainers/postgresql": "12.2.3",
     "@types/node": "24.19.5",
+    "@types/pg": "8.23.1",
     "eslint": "10.17.0",
     "fast-check": "5.0.1",
     "pino-pretty": "13.2.0",

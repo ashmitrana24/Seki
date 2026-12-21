@@ -1,0 +1,103 @@
+import { userInfo } from "node:os";
+import { Command } from "commander";
+import { createPool, createStore, migrate, type Store } from "@aaf/store";
+import {
+  agentsCreate,
+  agentsList,
+  agentsRevoke,
+  agentsToken,
+  CliError,
+  toolsDecide,
+  toolsList,
+  toolsShow,
+  type Io,
+} from "./commands.js";
+
+const io: Io = { out: (line = "") => process.stdout.write(`${line}\n`) };
+
+function databaseUrl(): string {
+  const url = process.env["DATABASE_URL"];
+  if (url === undefined || url === "")
+    throw new CliError("DATABASE_URL is not set (see .env.example)");
+  return url;
+}
+
+/** Run a command with a store, always closing the pool. */
+async function withStore(fn: (store: Store) => Promise<void>): Promise<void> {
+  const pool = createPool(databaseUrl());
+  try {
+    await fn(createStore(pool));
+  } finally {
+    await pool.end();
+  }
+}
+
+/** Who made a decision, for the record. */
+function operator(): string {
+  return process.env["AAF_OPERATOR"] ?? userInfo().username;
+}
+
+const program = new Command()
+  .name("aaf")
+  .description("Agent Action Firewall admin CLI")
+  .showHelpAfterError();
+
+program
+  .command("migrate")
+  .description("apply pending database migrations")
+  .action(async () => {
+    await migrate(databaseUrl(), (msg) => {
+      io.out(msg);
+    });
+    io.out("Migrations up to date.");
+  });
+
+const agents = program.command("agents").description("manage agent identities");
+agents
+  .command("create <id>")
+  .description("create an agent and print its first bearer token")
+  .option("--name <name>", "display name")
+  .action((id: string, opts: { name?: string }) =>
+    withStore((s) => agentsCreate(s, io, id, opts.name)),
+  );
+agents
+  .command("token <id>")
+  .description("issue an additional token (for rotation)")
+  .action((id: string) => withStore((s) => agentsToken(s, io, id)));
+agents
+  .command("list")
+  .description("list agents")
+  .action(() => withStore((s) => agentsList(s, io)));
+agents
+  .command("revoke <id>")
+  .description("revoke an agent and all its tokens")
+  .action((id: string) => withStore((s) => agentsRevoke(s, io, id)));
+
+const tools = program.command("tools").description("review upstream tool definitions (pinning)");
+tools
+  .command("list")
+  .description("list recorded tool definitions")
+  .option("--status <status>", "pending | approved | rejected")
+  .action((opts: { status?: string }) => withStore((s) => toolsList(s, io, opts.status)));
+tools
+  .command("show <name>")
+  .description("show every recorded definition of a tool")
+  .action((name: string) => withStore((s) => toolsShow(s, io, name)));
+for (const [verb, decision] of [
+  ["approve", "approved"],
+  ["reject", "rejected"],
+] as const) {
+  tools
+    .command(`${verb} <name>`)
+    .description(`${verb} the pending definition of a tool`)
+    .option("--hash <prefix>", "definition hash prefix, required if several are pending")
+    .action((name: string, opts: { hash?: string }) =>
+      withStore((s) => toolsDecide(s, io, decision, name, opts.hash, operator())),
+    );
+}
+
+program.parseAsync().catch((err: unknown) => {
+  const message = err instanceof Error ? err.message : String(err);
+  process.stderr.write(`aaf: ${message}\n`);
+  process.exitCode = 1;
+});

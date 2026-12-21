@@ -61,7 +61,7 @@ class Upstream {
     );
   }
 
-  private async refreshTools(): Promise<void> {
+  async refreshTools(): Promise<void> {
     const tools: Tool[] = [];
     let cursor: string | undefined;
     do {
@@ -125,6 +125,26 @@ export class UpstreamPool {
   /** Connect to every upstream. Fails if any upstream cannot start (fail closed). */
   async start(): Promise<void> {
     await Promise.all([...this.upstreams.values()].map((u) => u.connect()));
+  }
+
+  /**
+   * Re-read every live upstream's tool list. Called before answering an agent's tools/list,
+   * so a changed definition (rug pull) is noticed before the agent ever sees it. A failing
+   * upstream is marked down instead of failing the whole list.
+   */
+  async refreshTools(): Promise<void> {
+    await Promise.all(
+      [...this.upstreams.values()]
+        .filter((u) => u.status === "up")
+        .map(async (u) => {
+          try {
+            await u.refreshTools();
+          } catch (err) {
+            u.status = "down";
+            this.log.error({ upstream: u.config.name, err }, "tool refresh failed");
+          }
+        }),
+    );
   }
 
   listTools(): ProxiedTool[] {
