@@ -9,6 +9,7 @@ const input = (over: Partial<EvalInput> = {}): EvalInput => ({
   labels: ["sends_external"],
   args: {},
   session: {},
+  agentState: {},
   ...over,
 });
 
@@ -133,6 +134,12 @@ describe("operators", () => {
     expect(fires(when, {}, { used_labels: [] })).toBe(false);
     expect(fires(when, {}, {})).toBe(false);
     expect(fires({ "session.used_labels": { not_contains: "x" } }, {}, {})).toBe(true);
+  });
+
+  it("agent-level conditions", () => {
+    const p = withRule({ when: { "agent.calls_last_minute": { gt: 10 } } });
+    expect(evaluate(p, input({ agentState: { calls_last_minute: 11 } })).ruleId).toBe("under-test");
+    expect(evaluate(p, input({ agentState: { calls_last_minute: 10 } })).ruleId).toBe("allow-all");
   });
 
   it("does not resolve inherited properties", () => {

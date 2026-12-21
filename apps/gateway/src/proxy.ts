@@ -11,6 +11,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { evaluate, type CompiledPolicy } from "@aaf/policy";
 import type { ArgumentValidator } from "./arguments.js";
+import type { SessionTracker } from "./session-state.js";
 import { denied } from "./denial.js";
 import type { Logger } from "./logger.js";
 import type { ToolRegistry } from "./registry.js";
@@ -21,6 +22,7 @@ export interface ProxyContext {
   registry: ToolRegistry;
   policy: CompiledPolicy;
   validator: ArgumentValidator;
+  tracker: SessionTracker;
   log: Logger;
   /** Authenticated agent that owns this session. */
   agentId: string;
@@ -31,7 +33,8 @@ export interface ProxyContext {
 /**
  * One MCP Server instance per agent session (the SDK pattern for stateful streamable HTTP).
  * Authentication happens before this server sees a request (see http.ts). Per call, in order:
- * registry gate (approved definition) -> argument validation -> policy -> forward.
+ * registry gate (approved definition) -> argument validation -> session-aware policy ->
+ * forward.
  * Any step that cannot decide denies.
  */
 // eslint-disable-next-line @typescript-eslint/no-deprecated
@@ -103,14 +106,35 @@ export function createProxyServer(ctx: ProxyContext): Server {
       return denied("invalid_arguments", check.error, callId);
     }
 
+    // FR8: a spending tool must state a valid amount, or spend limits could be skipped.
+    const spend = spendOf(registered.spendArg, callArgs);
+    if (spend === null) {
+      const error = `${registered.spendArg ?? ""} must be a non-negative number`;
+      log.warn({ outcome: "denied", code: "invalid_arguments", error }, "tools/call");
+      return denied("invalid_arguments", error, callId);
+    }
+
+    const sessionId = ctx.sessionId();
+    if (sessionId === undefined) throw new McpError(ErrorCode.InternalError, "No session");
+    const facts = {
+      sessionId,
+      agentId: ctx.agentId,
+      labels: registered.labels,
+      spend,
+      now: Date.now(),
+    };
+
+    // No await from here to tracker.record(): check-and-update must be atomic (see
+    // SessionTracker), or parallel calls could all pass on the same stale state.
     const evalStarted = performance.now();
     const decision = evaluate(ctx.policy, {
       agent: ctx.agentId,
       tool: name,
       labels: registered.labels,
       args: callArgs,
-      session: {},
+      ...ctx.tracker.view(facts),
     });
+    ctx.tracker.record(facts, decision.mode === "dry_run" || decision.effect === "allow");
     const decisionLog = {
       decision: decision.effect,
       ruleId: decision.ruleId,
@@ -177,4 +201,11 @@ export function createProxyServer(ctx: ProxyContext): Server {
 
 function elapsed(started: number): number {
   return Math.round((performance.now() - started) * 1000) / 1000;
+}
+
+/** Amount spent by this call: 0 if the tool does not spend, null if the amount is invalid. */
+function spendOf(spendArg: string | undefined, args: Record<string, unknown>): number | null {
+  if (spendArg === undefined) return 0;
+  const value = args[spendArg];
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 }

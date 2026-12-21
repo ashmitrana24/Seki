@@ -6,6 +6,7 @@ import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import type { CompiledPolicy } from "@aaf/policy";
 import { ping, type Store } from "@aaf/store";
 import type { ArgumentValidator } from "./arguments.js";
+import { SessionTracker } from "./session-state.js";
 import type { GatewayConfig } from "./config.js";
 import type { Logger } from "./logger.js";
 import { createProxyServer } from "./proxy.js";
@@ -33,6 +34,7 @@ export interface HttpDeps {
 export type HttpApp = ReturnType<typeof createHttpApp>;
 
 export function createHttpApp({ config, pool, registry, store, policy, validator, log }: HttpDeps) {
+  const tracker = new SessionTracker();
   const app = Fastify({
     loggerInstance: log,
     bodyLimit: config.server.bodyLimitBytes,
@@ -137,6 +139,7 @@ export function createHttpApp({ config, pool, registry, store, policy, validator
       transport.onclose = () => {
         const id = transport.sessionId;
         if (id === undefined || !sessions.delete(id)) return;
+        tracker.drop(id);
         log.info({ sessionId: id, agentId: owner }, "session closed");
         store.sessions.close(id).catch((err: unknown) => {
           log.error({ err, sessionId: id }, "failed to record session close");
@@ -147,6 +150,7 @@ export function createHttpApp({ config, pool, registry, store, policy, validator
         registry,
         policy,
         validator,
+        tracker,
         log,
         agentId: owner,
         sessionId: () => transport.sessionId,

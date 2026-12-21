@@ -36,6 +36,11 @@ const toolConfigSchema = z
     labels: z.array(z.enum(CAPABILITY_LABELS)).refine((l) => new Set(l).size === l.length, {
       error: "duplicate label",
     }),
+    /** Top-level argument holding the amount this tool spends (FR8 spend limits). */
+    spend_arg: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,64}$/)
+      .optional(),
   })
   .strict();
 
