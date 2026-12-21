@@ -9,7 +9,7 @@ import {
   ListToolsRequestSchema,
   McpError,
 } from "@modelcontextprotocol/sdk/types.js";
-import { evaluate, type CompiledPolicy } from "@aaf/policy";
+import { evaluate, redactResult, type CompiledPolicy } from "@aaf/policy";
 import { hashCanonical } from "@aaf/shared";
 import type { AuditRecord, Store } from "@aaf/store";
 import { holdForDecision } from "./approval-flow.js";
@@ -93,8 +93,10 @@ export function createProxyServer(ctx: ProxyContext): Server {
         return false;
       }
     };
-    const auditResult = (outcome: string, details: { approvalId?: string } = {}) =>
-      audit({ kind: "result", outcome, latencyMs: elapsed(started), ...details });
+    const auditResult = (
+      outcome: string,
+      details: { approvalId?: string; redacted?: number } = {},
+    ) => audit({ kind: "result", outcome, latencyMs: elapsed(started), ...details });
 
     const registered = ctx.registry.get(name);
     if (registered === undefined) {
@@ -284,9 +286,16 @@ export function createProxyServer(ctx: ProxyContext): Server {
     try {
       const result = await ctx.pool.call(tool, args);
       const outcome = result.isError === true ? "tool_error" : "ok";
-      log.info({ ...decisionLog, outcome, latencyMs: elapsed(started) }, "tools/call");
-      await auditResult(outcome);
-      return result;
+      // allow_with_redaction: mask the result before the agent sees it. Error results too,
+      // since their text can carry the same data. Dry-run enforces nothing, so no masking.
+      const redaction =
+        decision.mode === "enforce" && decision.redact !== undefined
+          ? redactResult(result, decision.redact)
+          : undefined;
+      const redacted = redaction === undefined ? {} : { redacted: redaction.count };
+      log.info({ ...decisionLog, outcome, ...redacted, latencyMs: elapsed(started) }, "tools/call");
+      await auditResult(outcome, redacted);
+      return redaction?.result ?? result;
     } catch (err) {
       if (err instanceof McpError) {
         // Upstream protocol error: pass its code and message through unchanged.

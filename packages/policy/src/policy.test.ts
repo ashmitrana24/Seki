@@ -254,18 +254,35 @@ rules:
     ).toContain(mention);
   });
 
-  it("rejects duplicate ids, prototype paths and unsupported effects, all at once", () => {
+  it("rejects duplicate ids and prototype paths, all at once", () => {
     const issues = invalid({
       version: 1,
       rules: [
         { id: "dup", effect: "deny" },
         { id: "dup", effect: "deny", when: { "args.__proto__": { exists: true } } },
-        { id: "redact", effect: "allow_with_redaction" },
       ],
     });
     expect(issues).toContain("duplicate rule id");
     expect(issues).toContain("__proto__");
-    expect(issues).toContain("not supported yet");
+  });
+
+  it.each([
+    [{ id: "r", effect: "allow_with_redaction" }, "redact is required"],
+    [{ id: "r", effect: "allow", redact: { patterns: ["email"] } }, "only allowed with it"],
+    [{ id: "r", effect: "allow_with_redaction", redact: {} }, "patterns or fields"],
+    [{ id: "r", effect: "allow_with_redaction", redact: { fields: ["a..b"] } }, "field path"],
+  ])("rejects a redaction rule that could silently allow: %j", (rule, mention) => {
+    expect(invalid({ version: 1, rules: [rule] })).toContain(mention);
+  });
+
+  it.each([
+    [{ select_only: false, schemas: ["a"] }, "select_only"],
+    [{ select_only: true, schemas: ["null"] }, "'null'"],
+    [{ select_only: true, schemas: ["Analytics"] }, "lowercase"],
+  ])("rejects sql spec %j", (sql, mention) => {
+    expect(
+      invalid({ version: 1, rules: [{ id: "x", effect: "deny", when: { "args.q": { sql } } }] }),
+    ).toContain(mention);
   });
 
   it("version hash changes with content and ignores key order", () => {
@@ -274,6 +291,37 @@ rules:
     const c = compilePolicy({ version: 1, rules: [{ id: "y", effect: "deny" }] });
     expect(a.version).toBe(b.version);
     expect(a.version).not.toBe(c.version);
+  });
+});
+
+describe("allow_with_redaction", () => {
+  const policy = compilePolicy({
+    version: 1,
+    rules: [
+      { id: "allow-all", effect: "allow" },
+      {
+        id: "mask-emails",
+        effect: "allow_with_redaction",
+        match: { tool: "db__query" },
+        redact: { patterns: ["email"] },
+      },
+      {
+        id: "mask-salary",
+        effect: "allow_with_redaction",
+        match: { tool: "db__*" },
+        redact: { patterns: ["email", "secret"], fields: ["salary"] },
+      },
+    ],
+  });
+
+  it("wins over allow and combines every matching rule's masking", () => {
+    const d = evaluate(policy, input({ tool: "db__query" }));
+    expect(d.effect).toBe("allow_with_redaction");
+    expect(d.redact).toEqual({ patterns: ["email", "secret"], fields: [["salary"]] });
+  });
+
+  it("sets nothing to redact when no redaction rule matched", () => {
+    expect(evaluate(policy, input({ tool: "email__send_email" })).redact).toBeUndefined();
   });
 });
 

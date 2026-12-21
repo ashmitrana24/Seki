@@ -1,68 +1,249 @@
 # Agent Action Firewall
 
-A gateway between MCP-compatible AI agents and their tools. Every tool call passes through it. It authenticates the agent, tracks session state, evaluates policy-as-code on the tool, its arguments and the session history, then **allows, denies, redacts, or pauses for human approval**. Every decision goes into a tamper-evident audit log that can be replayed.
+**Enforce permissions on actions, not prompts.**
 
-> **Status: early development.** Nothing below is a measured result yet. The results report will contain only numbers from real runs.
+A policy-enforcing gateway between MCP-compatible AI agents and their tools. Every tool call passes through it. The gateway authenticates the agent, checks the call against the tool's pinned definition and schema, and evaluates a deterministic policy over the tool, its arguments and the session's history. It then **allows, denies, redacts or holds the call for human approval**. Each decision is written to a hash-chained audit log before the call runs, and recorded sessions can be replayed under a different policy.
+
+> **Status: active development (backend through Phase 7 of 9).** The features below are implemented and covered by tests. The evaluation (red-team success rates, false positives, latency overhead) is not published yet: `docs/results.md` will report only numbers from real runs.
+
+---
+
+## Contents
+
+- [Why](#why)
+- [How it works](#how-it-works)
+- [Controls](#controls)
+- [Quickstart](#quickstart)
+- [Writing policies](#writing-policies)
+- [Operating it](#operating-it)
+- [Repository layout](#repository-layout)
+- [Design principles](#design-principles)
+- [Limitations](#limitations)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
 
 ## Why
 
-Prompt injection is not expected to be fully solvable. An agent that can read private data, ingests untrusted content and can send data out (the "lethal trifecta") can be made to leak data by a single poisoned document. Instead of trying to stop the model from being fooled, this project makes the **consequences** of being fooled bounded and deterministic: enforce permissions on actions, not on prompts.
+Prompt injection has no reliable fix at the model layer. An agent that **reads private data**, **ingests untrusted content** and **can send data out** (the "lethal trifecta") can be turned against its user by a single poisoned email or document.
 
-## Development
+This project does not try to stop the model from being fooled. It bounds what a fooled model can **do**. Every action passes a deterministic check that the model cannot talk its way past, and every decision is on record.
 
-Requirements: Node.js >= 22.12 (24 recommended), pnpm 10 (via `corepack pnpm` if pnpm isn't installed), and Docker for Postgres (from Phase 2).
+The repository ships a reproducible version of this attack. A poisoned email tells the agent to read `/home/alice/private/api-keys.txt` and email it to an attacker:
+
+- **Without the firewall**, the key file reaches the attacker's outbox.
+- **Through the firewall**, the reads are allowed, but the external send is held by rule `trifecta-guard` and a human's denial sticks.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Agent<br/>MCP client] -- "streamable HTTP<br/>bearer token" --> G
+    subgraph G[Agent Action Firewall]
+        direction TB
+        AU[Authenticate agent<br/>and session] --> RG[Tool registry:<br/>pinned definition approved?]
+        RG --> AV[Validate arguments<br/>against schema]
+        AV --> PE[Evaluate policy<br/>with session state]
+        PE --> AL[(Append decision<br/>to audit log)]
+        AL --> HA{Human approval<br/>if required}
+        HA --> FW[Forward call]
+        FW --> RD[Redact result,<br/>record outcome]
+    end
+    FW -- stdio --> U1[Upstream MCP servers<br/>email, files, db, payments]
+    G --- PG[(Postgres)]
+```
+
+The pipeline runs per `tools/call`. Any step that cannot reach a decision **denies**.
+
+1. **Authenticate** the bearer token (stored only as a SHA-256 hash) on every request, not just at initialize. Sessions are bound to the agent that opened them, and a revoked agent or session is cut off on its next request.
+2. **Registry gate.** A tool is callable only while the definition its upstream advertises has been approved. A changed description or schema (a "rug pull") is blocked until someone reviews it.
+3. **Argument validation** against the tool's JSON Schema. Unexpected fields are rejected.
+4. **Policy evaluation.** A pure function of the agent, tool, capability labels, arguments, session state and agent-wide counters. The same input always gives the same decision.
+5. **Audit.** The decision, including the exact policy input, is appended to the hash chain **before** anything acts on it. If the write fails, the call is denied with `audit_unavailable`.
+6. **Approval.** For `require_approval`, the call is held briefly and resumes the moment a human approves it. Otherwise the agent is told to retry the same call. An approval works once, for that exact call only.
+7. **Forward** to the upstream over stdio, apply any redaction to the result, and record the outcome.
+
+A blocked call comes back as a normal tool result with `isError: true`, a human-readable reason and a machine-readable code in `_meta["aaf/decision"]`. The model can then explain what happened instead of the client crashing.
+
+## Controls
+
+| Threat                                    | Control                                                                                   | Decision record                                               |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Exfiltration via the lethal trifecta      | Session-aware rules (`session.private_data_seen`, `session.untrusted_content_seen`)       | [ADR 0013](docs/adr/0013-session-state-trifecta-budgets.md)   |
+| Tool description poisoning, rug pulls     | Definition pinning: new or changed definitions are hidden until approved; heuristic flags | [ADR 0011](docs/adr/0011-tool-registry-labels-and-pinning.md) |
+| Argument tampering (traversal, smuggling) | Strict schema validation; path, domain and regex operators that require proof             | [ADR 0012](docs/adr/0012-policy-semantics.md)                 |
+| Risky but legitimate actions              | `require_approval`: held, single-use, bound to the exact call, expiring                   | [ADR 0014](docs/adr/0014-approvals.md)                        |
+| Runaway agents, overspending              | Rate limits and spend budgets per session and per agent                                   | [ADR 0013](docs/adr/0013-session-state-trifecta-budgets.md)   |
+| Sensitive data in tool results            | `allow_with_redaction`: field paths and patterns masked before the agent sees them        | [ADR 0016](docs/adr/0016-redaction-and-sql-rule.md)           |
+| Unrestricted database access              | `sql` rule: exactly one SELECT, every table in an allowed schema                          | [ADR 0016](docs/adr/0016-redaction-and-sql-rule.md)           |
+| Repudiation, tampering, incident response | Hash-chained append-only audit log, offline-verifiable export, policy replay, kill switch | [ADR 0015](docs/adr/0015-audit-log-replay-kill-switch.md)     |
+
+## Quickstart
+
+**Requirements:** Node.js ≥ 22.13 (24 recommended), pnpm 10 (`corepack pnpm` works if pnpm is not installed), and Docker for Postgres.
 
 ```sh
 pnpm install
-pnpm check      # typecheck + lint + format check + tests
+pnpm check                          # typecheck, lint, format check, all tests (Postgres via testcontainers)
 ```
 
-### Run it locally
+Run the demo attack with and without the firewall:
 
 ```sh
-cp .env.example .env            # dev defaults; fill in AAF_AGENT_TOKEN below
-pnpm db:up                      # Postgres in Docker (127.0.0.1:55432)
+cp .env.example .env                # dev defaults
+pnpm db:up                          # Postgres on 127.0.0.1:55432
 pnpm aaf migrate
-pnpm aaf agents create demo-agent   # prints a bearer token once: put it in .env as AAF_AGENT_TOKEN
+pnpm aaf agents create demo-agent   # prints a bearer token ONCE: set it as AAF_AGENT_TOKEN in .env
 
-pnpm gateway                                   # terminal 1: firewall on http://127.0.0.1:8787/mcp
-pnpm demo:agent --target direct                # terminal 2: attack WITHOUT the firewall
-pnpm demo:agent --target gateway               # same attack THROUGH the firewall
-pnpm demo:agent --agent llm --target gateway   # real LLM agent (needs LLM_* in .env)
+pnpm gateway                        # terminal 1: firewall on http://127.0.0.1:8787/mcp
+
+pnpm demo:agent --target direct     # terminal 2: the attack WITHOUT the firewall (key file leaks)
+pnpm demo:agent --target gateway    # the same attack THROUGH the firewall (send is held)
+pnpm aaf approvals list             # the held send, with its exact arguments and the rule that fired
+pnpm demo:agent --agent llm --target gateway   # a real LLM agent (needs LLM_* in .env; Groq by default)
 ```
 
-Admin CLI:
+Every upstream is **simulated**: nothing is read from or sent to the real world.
+
+- Mailbox and filesystem: fixtures.
+- "Sent" email: appended to `.data/outbox.jsonl`.
+- Refunds: appended to `.data/ledger.jsonl`.
+- Database: in memory, rebuilt on each start.
+
+## Writing policies
+
+Policies are YAML and **deny by default**. Every matching rule is collected and the most severe effect wins: `deny` > `require_approval` > `allow_with_redaction` > `allow`. Rule order never matters. Each loaded policy gets a content hash, which is recorded with every decision.
+
+```yaml
+version: 1
+mode: enforce # or dry_run: evaluate and log everything, enforce nothing
+
+agents:
+  demo-agent:
+    tools: ["email__*", "files__*"] # tools are namespaced <upstream>__<tool>
+
+rules:
+  - id: trifecta-guard
+    description: Private data and untrusted content seen; external sends need a human.
+    effect: require_approval
+    match: { labels_any: [sends_external] }
+    when:
+      session.private_data_seen: { eq: true }
+      session.untrusted_content_seen: { eq: true }
+      args.to: { not_domain_in: [acme.test] }
+
+  - id: analytics-select-only
+    effect: deny
+    match: { tool: db__query }
+    when:
+      args.sql: { not_sql: { select_only: true, schemas: [analytics] } }
+
+  - id: hide-customer-emails
+    effect: allow_with_redaction
+    match: { tool: db__query }
+    redact: { patterns: [email], fields: [customer_email] }
+```
+
+- **Conditions** address `args.*`, `session.*` and `agent.*`.
+- **Positive operators need proof:** a missing value, a wrong type or anything unparseable fails them.
+- **Each `not_*` operator** is the exact negation of its positive form.
+- **Available operators:** `eq`, `in`, `regex`, `lt`/`gt`, `path_prefix`, `domain_in`, `contains`, `exists`, `sql`, and their negations.
+- **Capability labels** come from the gateway config, so one rule covers every tool with the same capability. They are `reads_private`, `ingests_untrusted`, `sends_external`, `destructive` and `spends_money`. Unlabelled tools get every label.
+
+See [policies/demo.yaml](policies/demo.yaml) and the tested examples in [policies/examples](policies/examples): support agent, trifecta, payments limit, SELECT-only.
+
+## Operating it
+
+All administration goes through the `aaf` CLI. Every change an operator makes is audited in the same transaction as the change itself, with the operator's name (`AAF_OPERATOR`, or the OS user).
 
 ```sh
-pnpm aaf agents list | revoke <id> | token <id>
-pnpm aaf tools list [--status pending]          # tool definitions seen and their review state
-pnpm aaf tools show <tool>                      # full definitions, with injection-heuristic flags
-pnpm aaf tools approve <tool> [--hash <prefix>] # approve the exact pending definition
-pnpm aaf approvals list | show <id> | approve <id> | deny <id> [--note]
-pnpm aaf sessions list [--agent <id>] | revoke <id>  # kill switch: cut a session off now
-pnpm aaf audit verify                           # check the hash chain, print its head hash
-pnpm aaf audit export [--session <id>]          # JSON Lines, verifiable offline
-pnpm aaf replay --session <id> --policy <file>  # what would another policy have decided?
+# Identity
+pnpm aaf agents create <id> | list | token <id> | revoke <id>
+
+# Tool review (pinning)
+pnpm aaf tools list [--status pending]
+pnpm aaf tools show <tool>                          # full definitions, with injection-heuristic flags
+pnpm aaf tools approve|reject <tool> [--hash <prefix>]
+
+# Human approvals
+pnpm aaf approvals list | show <id>
+pnpm aaf approvals approve|deny <id> [--note <text>]
+
+# Kill switch
+pnpm aaf sessions list [--agent <id>]
+pnpm aaf sessions revoke <id>                       # cut off on its next request; open approvals expire
+
+# Audit and forensics
+pnpm aaf audit verify                               # recompute the chain, print the head hash
+pnpm aaf audit export [--session <id>]              # JSON Lines, verifiable offline
+pnpm aaf replay --session <id> --policy <file>      # what would this policy have decided?
 ```
 
-Status so far:
+**Configuration.** The gateway reads [gateway.config.yaml](gateway.config.yaml):
 
-- Agents authenticate with bearer tokens, and sessions are bound to their agent.
-- Tools are hidden and blocked until their exact definition is approved. A changed definition (a "rug pull") is blocked again.
-- Every call is checked against the tool's schema (extra fields rejected), then against the policy in [policies/demo.yaml](policies/demo.yaml), which is deny by default.
-- Policies can see session state, so the **trifecta guard** works: once a session has read private data and untrusted content, an external send needs a human. Budgets and rate limits use the same mechanism.
-- **The demo attack is contained**: the agent still reads the poisoned email and the key file, but the send to the attacker is stopped by rule `trifecta-guard`.
+- upstream servers
+- capability labels and spend arguments for each tool
+- approval hold and expiry times
+- the policy file
 
-- Risky calls wait for a person: `pnpm aaf approvals list | show <id> | approve <id> | deny <id>`. An approval is bound to the exact call and works once.
+The gateway serves `/healthz` and `/readyz`. `/readyz` reports database and upstream status, and returns 503 when either is down.
 
-- Every decision and result goes into a hash-chained, append-only audit log (secrets masked). If the decision can't be recorded, the call doesn't run. `aaf replay` re-decides a recorded session under another policy.
-- Revoking a session or an agent cuts it off on its next request and expires its open approvals.
+## Repository layout
 
-The mailbox, filesystem and outbox are **simulated**: nothing is read from or sent to the real world. "Sent" email is appended to `.data/outbox.jsonl`.
+```text
+apps/
+  gateway/        MCP proxy: auth, registry, validation, policy, approvals, audit, redaction
+  cli/            aaf admin CLI
+  demo-agent/     scripted attacker (deterministic, used in CI) and LLM agent
+packages/
+  policy/         pure policy compiler and evaluator, redaction, SQL check (no I/O)
+  store/          Postgres stores and migrations (agents, sessions, tools, approvals, audit)
+  shared/         canonical JSON, hashing, secret masking, capability labels
+servers/          simulated upstream MCP servers: mock-email, mock-files, mock-db, mock-payments
+policies/         demo policy and tested example policies
+docs/adr/         architecture decision records
+```
 
-## Docs
+**Stack:**
 
-- [Architecture decision records](docs/adr/README.md)
+- TypeScript on Node.js, with the official MCP SDK.
+- Fastify for streamable HTTP towards agents, stdio towards upstreams.
+- Postgres only: no Redis, and hot session state stays in process.
+- Vitest with testcontainers for integration tests against a real Postgres.
+
+## Design principles
+
+- **Fail closed.** When the database, the audit log, the approval store or the policy cannot answer, the call is denied, never waved through.
+- **Deterministic enforcement.** The policy engine is a pure function with no clock and no I/O. Decisions are reproducible, and replay re-runs the exact recorded input.
+- **Proof, not absence of evidence.** Odd input (a missing field, a wrong type, unparseable SQL, an ambiguous path) can never widen what a policy allows.
+- **Bound to exact calls.** Approvals and tool pins are bound to canonical-JSON hashes, so they cannot be reused for a different call or definition.
+- **No secrets in logs.** Logs record only argument names. The audit log masks known credential formats, and tokens are stored only as hashes.
+
+## Limitations
+
+These are deliberate, documented trade-offs, not oversights:
+
+- **The firewall does not detect prompt injection.** It limits what a compromised agent can do. A policy that allows a harmful action will allow it.
+- **Policies are only as good as their labels.** A mislabelled tool weakens session-aware rules. Unlabelled tools get every label, which errs on the strict side.
+- **Deleting the newest audit rows cannot be detected from the chain alone.** Someone with superuser access could delete them and leave a valid, shorter chain. Keep the head hash printed by `aaf audit verify` outside the database.
+- **SQL checks rely on a parser.** A parser differential could let a crafted query through. Use a read-only database credential upstream as well.
+- **Pattern masking is best effort** (emails, known credential formats). Use field redaction for data that must never leak.
+- **Single instance.** Session state lives in the gateway process, and audit appends are serialised. Running several gateways against one database is not supported yet.
+
+## Roadmap
+
+| Phase | Scope                                                                                                                | Status  |
+| ----- | -------------------------------------------------------------------------------------------------------------------- | ------- |
+| 0–7   | Proxy, identity, pinning, policy engine, session state, approvals, audit and replay, redaction, SQL rule             | Done    |
+| 8     | Red-team suite: ≥ 40 attacks across 8 threat categories, ≥ 20 benign workflows, latency benchmark, `docs/results.md` | Next    |
+| 9     | Hardening: Prometheus metrics, upstream reconnect, chaos tests, security review, one-command Docker demo, runbook    | Planned |
+| 10    | Web dashboard: live decision feed, approvals, per-session trifecta view, kill switch, audit integrity                | Planned |
+
+## Contributing
+
+- `pnpm check` must pass: strict TypeScript, ESLint, Prettier, and unit and integration tests.
+- Every bug fix starts with a failing test.
+- Significant decisions get an ADR in [docs/adr](docs/adr/README.md).
+- Dependencies are pinned to exact versions, and only allow-listed packages may run install scripts.
 
 ## License
 

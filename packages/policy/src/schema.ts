@@ -21,6 +21,9 @@ const nameGlobs = z
   .union([z.string().regex(NAME_GLOB), z.array(z.string().regex(NAME_GLOB)).min(1)])
   .transform((v) => (Array.isArray(v) ? v : [v]));
 
+/** A dotted path into a tool result: `email`, `customer.email`, `rows.ssn`. */
+const FIELD_PATH = /^[A-Za-z0-9_-]{1,64}(\.[A-Za-z0-9_-]{1,64}){0,7}$/;
+
 const label = z.enum(CAPABILITY_LABELS);
 const scalar = z.union([z.string(), z.number(), z.boolean()]);
 
@@ -35,6 +38,22 @@ const pathPrefixSpec = z.union([
     })
     .strict(),
 ]);
+
+const sqlSpec = z
+  .object({
+    /** Required, so the policy says what it checks: one SELECT and nothing else. */
+    select_only: z.literal(true),
+    schemas: z
+      .array(
+        z
+          .string()
+          .regex(/^[a-z_][a-z0-9_]{0,62}$/, "lowercase schema names")
+          // The parser reports an unqualified table's schema as "null".
+          .refine((s) => s !== "null", { error: "'null' is not a usable schema name" }),
+      )
+      .min(1),
+  })
+  .strict();
 
 export const conditionSchema = z
   .object({
@@ -58,6 +77,8 @@ export const conditionSchema = z
       .min(1),
     contains: scalar,
     not_contains: scalar,
+    sql: sqlSpec,
+    not_sql: sqlSpec,
   })
   .partial()
   .strict()
@@ -95,8 +116,27 @@ const ruleSchema = z
         }
       })
       .optional(),
+    /** What `allow_with_redaction` masks in the tool's result before the agent sees it. */
+    redact: z
+      .object({
+        patterns: z
+          .array(z.enum(["email", "secret"]))
+          .min(1)
+          .optional(),
+        fields: z.array(z.string().regex(FIELD_PATH, "a dotted field path")).min(1).optional(),
+      })
+      .strict()
+      .refine((r) => r.patterns !== undefined || r.fields !== undefined, {
+        error: "redact needs patterns or fields",
+      })
+      .optional(),
   })
-  .strict();
+  .strict()
+  // An allow_with_redaction rule that says nothing to redact would silently allow.
+  .refine((r) => (r.effect === "allow_with_redaction") === (r.redact !== undefined), {
+    error: "redact is required with effect allow_with_redaction, and only allowed with it",
+    path: ["redact"],
+  });
 
 export const policySchema = z
   .object({
