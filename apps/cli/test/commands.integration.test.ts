@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
+import { canonicalJson, sha256Hex } from "@aaf/shared";
 import { createStore, type Store } from "@aaf/store";
 import { createTestDatabase, type TestDatabase } from "@aaf/store/testing";
 import {
@@ -8,7 +9,11 @@ import {
   approvalsDecide,
   approvalsList,
   approvalsShow,
+  auditExport,
+  auditVerify,
   CliError,
+  sessionsList,
+  sessionsRevoke,
   toolsDecide,
   toolsList,
   type Io,
@@ -36,7 +41,7 @@ const run = async (fn: () => Promise<void>) => {
 
 describe("aaf agents", () => {
   it("create prints a working token once", async () => {
-    const output = await run(() => agentsCreate(store, io, "cli-agent", "CLI agent"));
+    const output = await run(() => agentsCreate(store, io, "cli-agent", "CLI agent", "alice"));
     const token = /aaf_[A-Za-z0-9_-]{43}/.exec(output)?.[0];
     expect(token).toBeDefined();
     expect(await store.agents.authenticate(token!)).toBe("cli-agent");
@@ -44,9 +49,9 @@ describe("aaf agents", () => {
 
   it("list and revoke", async () => {
     expect(await run(() => agentsList(store, io))).toContain("cli-agent");
-    await run(() => agentsRevoke(store, io, "cli-agent"));
+    await run(() => agentsRevoke(store, io, "cli-agent", "alice"));
     expect(await run(() => agentsList(store, io))).toMatch(/cli-agent\s+revoked/);
-    await expect(agentsRevoke(store, io, "nobody")).rejects.toThrow(CliError);
+    await expect(agentsRevoke(store, io, "nobody", "alice")).rejects.toThrow(CliError);
   });
 });
 
@@ -136,5 +141,70 @@ describe("aaf approvals", () => {
   it("rejects unknown ids and bad statuses", async () => {
     await expect(approvalsShow(store, io, "ffffffff")).rejects.toThrow(CliError);
     await expect(approvalsList(store, io, "maybe")).rejects.toThrow(/--status/);
+  });
+});
+
+describe("aaf sessions", () => {
+  const SESSION = "88888888-8888-4888-8888-888888888888";
+
+  it("lists and revokes", async () => {
+    await store.agents.create("sess-agent", "x");
+    await store.sessions.create(SESSION, "sess-agent", null);
+    expect(await run(() => sessionsList(store, io, "sess-agent"))).toMatch(
+      new RegExp(`${SESSION}\\s+sess-agent.*open`),
+    );
+    await run(() => sessionsRevoke(store, io, SESSION, "alice"));
+    expect(await run(() => sessionsList(store, io, "sess-agent"))).toContain("revoked");
+    await expect(
+      sessionsRevoke(store, io, "99999999-9999-4999-8999-999999999999", "alice"),
+    ).rejects.toThrow(CliError);
+  });
+});
+
+describe("aaf audit", () => {
+  it("every operator action above is on record, with who did it", async () => {
+    const actions = [];
+    for await (const e of store.audit.events()) {
+      const body = JSON.parse(e.body) as { action: string; actor: string };
+      actions.push(`${body.action}:${body.actor}`);
+    }
+    expect(actions).toEqual(
+      expect.arrayContaining([
+        "agent.create:alice",
+        "agent.revoke:alice",
+        "tool.approve:alice",
+        "tool.reject:alice",
+        "denied:alice",
+        "session.revoke:alice",
+      ]),
+    );
+    // Failed actions leave nothing behind.
+    expect(actions).toHaveLength(6);
+  });
+
+  it("verify prints the head hash", async () => {
+    const out = await run(() => auditVerify(store, io));
+    expect(out).toContain("Audit chain intact: 6 events.");
+  });
+
+  it("export can be verified offline", async () => {
+    const out = await run(() => auditExport(store, io));
+    let prev = "0".repeat(64);
+    for (const line of out.split("\n")) {
+      const e = JSON.parse(line) as { prevHash: string; hash: string; event: unknown };
+      expect(e.prevHash).toBe(prev);
+      expect(sha256Hex(e.prevHash + canonicalJson(e.event))).toBe(e.hash);
+      prev = e.hash;
+    }
+    expect(
+      await run(() => auditExport(store, io, "88888888-8888-4888-8888-888888888888")),
+    ).toContain("session.revoke");
+  });
+
+  it("verify fails loudly on a tampered log", async () => {
+    await db.pool.query("ALTER TABLE audit_events DISABLE TRIGGER USER");
+    await db.pool.query("UPDATE audit_events SET body = replace(body, 'alice', 'mallory')");
+    await db.pool.query("ALTER TABLE audit_events ENABLE TRIGGER USER");
+    await expect(auditVerify(store, io)).rejects.toThrow(/BROKEN at seq/);
   });
 });

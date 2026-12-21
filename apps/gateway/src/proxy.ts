@@ -11,7 +11,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { evaluate, type CompiledPolicy } from "@aaf/policy";
 import { hashCanonical } from "@aaf/shared";
-import type { Store } from "@aaf/store";
+import type { AuditRecord, Store } from "@aaf/store";
 import { holdForDecision } from "./approval-flow.js";
 import type { ArgumentValidator } from "./arguments.js";
 import type { GatewayConfig } from "./config.js";
@@ -40,7 +40,8 @@ export interface ProxyContext {
  * One MCP Server instance per agent session (the SDK pattern for stateful streamable HTTP).
  * Authentication happens before this server sees a request (see http.ts). Per call, in order:
  * registry gate (approved definition) -> argument validation -> session-aware policy ->
- * forward.
+ * decision recorded in the audit log -> human approval if required -> forward -> result
+ * recorded.
  * Any step that cannot decide denies.
  */
 // eslint-disable-next-line @typescript-eslint/no-deprecated
@@ -69,33 +70,46 @@ export function createProxyServer(ctx: ProxyContext): Server {
     const callId = randomUUID();
     const started = performance.now();
     const { name, arguments: args } = request.params;
+    const sessionId = ctx.sessionId();
+    if (sessionId === undefined) throw new McpError(ErrorCode.InternalError, "No session");
     const log = ctx.log.child({
       callId,
       agentId: ctx.agentId,
-      sessionId: ctx.sessionId(),
+      sessionId,
       tool: name,
       // Argument VALUES may hold private data; log only their names.
       argKeys: args === undefined ? [] : Object.keys(args).sort(),
     });
 
+    // FR9: every call leaves a decision record, and every call that gets past the decision
+    // a result record. Returns false if the record could not be written.
+    const call = { callId, sessionId, agentId: ctx.agentId, tool: name };
+    const audit = async (record: AuditRecord): Promise<boolean> => {
+      try {
+        await ctx.store.transaction((tx) => tx.audit.append({ ...call, ...record }));
+        return true;
+      } catch (err) {
+        log.error({ err, kind: record.kind }, "audit write failed");
+        return false;
+      }
+    };
+    const auditResult = (outcome: string, details: { approvalId?: string } = {}) =>
+      audit({ kind: "result", outcome, latencyMs: elapsed(started), ...details });
+
     const registered = ctx.registry.get(name);
     if (registered === undefined) {
       log.info({ outcome: "unknown_tool" }, "tools/call");
+      await audit({ kind: "decision", effect: "deny", code: "unknown_tool" });
       // Same code the SDK's own McpServer uses for an unknown tool.
       throw new McpError(ErrorCode.InvalidParams, `Tool ${name} not found`);
     }
     if (registered.status !== "approved") {
-      log.warn(
-        { outcome: "denied", code: `tool_${registered.status}`, hash: registered.definitionHash },
-        "tools/call",
-      );
-      return registered.status === "rejected"
-        ? denied("tool_rejected", `tool ${name} has a rejected definition`, callId)
-        : denied(
-            "tool_not_approved",
-            `tool ${name} has a new or changed definition awaiting review`,
-            callId,
-          );
+      const code = registered.status === "rejected" ? "tool_rejected" : "tool_not_approved";
+      log.warn({ outcome: "denied", code, hash: registered.definitionHash }, "tools/call");
+      await audit({ kind: "decision", effect: "deny", code });
+      return code === "tool_rejected"
+        ? denied(code, `tool ${name} has a rejected definition`, callId)
+        : denied(code, `tool ${name} has a new or changed definition awaiting review`, callId);
     }
     const tool = registered.tool;
 
@@ -109,6 +123,7 @@ export function createProxyServer(ctx: ProxyContext): Server {
     );
     if (!check.ok) {
       log.warn({ outcome: "denied", code: "invalid_arguments", error: check.error }, "tools/call");
+      await audit({ kind: "decision", effect: "deny", code: "invalid_arguments" });
       return denied("invalid_arguments", check.error, callId);
     }
 
@@ -117,11 +132,10 @@ export function createProxyServer(ctx: ProxyContext): Server {
     if (spend === null) {
       const error = `${registered.spendArg ?? ""} must be a non-negative number`;
       log.warn({ outcome: "denied", code: "invalid_arguments", error }, "tools/call");
+      await audit({ kind: "decision", effect: "deny", code: "invalid_arguments" });
       return denied("invalid_arguments", error, callId);
     }
 
-    const sessionId = ctx.sessionId();
-    if (sessionId === undefined) throw new McpError(ErrorCode.InternalError, "No session");
     const facts = {
       sessionId,
       agentId: ctx.agentId,
@@ -134,13 +148,14 @@ export function createProxyServer(ctx: ProxyContext): Server {
     // SessionTracker), or parallel calls could all pass on the same stale state.
     const evalStarted = performance.now();
     const view = ctx.tracker.view(facts);
-    const decision = evaluate(ctx.policy, {
+    const input = {
       agent: ctx.agentId,
       tool: name,
       labels: registered.labels,
       args: callArgs,
       ...view,
-    });
+    };
+    const decision = evaluate(ctx.policy, input);
     ctx.tracker.record(facts, decision.mode === "dry_run" || decision.effect === "allow");
     const decisionLog = {
       decision: decision.effect,
@@ -150,6 +165,28 @@ export function createProxyServer(ctx: ProxyContext): Server {
       policyMs: elapsed(evalStarted),
     };
     const rule = { ruleId: decision.ruleId, policyVersion: decision.policyVersion };
+
+    // The decision is on record before anything acts on it; if it cannot be recorded, the
+    // call does not run (fail closed). The tracker already counted it, which only errs on
+    // the strict side. `input` is exactly what the policy saw, so `aaf replay` can re-run it.
+    const recorded = await audit({
+      kind: "decision",
+      effect: decision.effect,
+      ruleId: decision.ruleId,
+      matched: decision.matched,
+      policyVersion: decision.policyVersion,
+      mode: decision.mode,
+      input,
+    });
+    if (!recorded) {
+      log.error({ ...decisionLog, outcome: "denied", code: "audit_unavailable" }, "tools/call");
+      return denied(
+        "audit_unavailable",
+        "the audit log is unavailable, so the call was not run",
+        callId,
+        rule,
+      );
+    }
 
     if (decision.mode === "dry_run") {
       if (decision.effect !== "allow") {
@@ -185,6 +222,7 @@ export function createProxyServer(ctx: ProxyContext): Server {
         if (outcome.kind === "approved") {
           if (!(await ctx.store.agents.isActive(ctx.agentId))) {
             log.warn({ ...decisionLog, outcome: "denied", code: "agent_revoked" }, "tools/call");
+            await auditResult("agent_revoked", { approvalId: approval.id });
             return denied("agent_revoked", "the agent was revoked while waiting", callId, rule);
           }
           if (!(await ctx.store.approvals.consume(approval.id))) {
@@ -192,6 +230,7 @@ export function createProxyServer(ctx: ProxyContext): Server {
               { ...decisionLog, outcome: "denied", code: "approval_consumed" },
               "tools/call",
             );
+            await auditResult("approval_consumed", { approvalId: approval.id });
             return denied("approval_consumed", "this approval was already used", callId, {
               ...rule,
               approvalId: approval.id,
@@ -203,12 +242,14 @@ export function createProxyServer(ctx: ProxyContext): Server {
           { ...decisionLog, err, outcome: "denied", code: "approval_unavailable" },
           "tools/call",
         );
+        await auditResult("approval_unavailable");
         return denied("approval_unavailable", "the approval service is unavailable", callId, rule);
       }
 
       const details = { ...rule, approvalId: outcome.approval.id };
       if (outcome.kind === "pending") {
         log.info({ ...decisionLog, outcome: "held", approvalId: details.approvalId }, "tools/call");
+        await auditResult("approval_pending", { approvalId: details.approvalId });
         return denied(
           "approval_pending",
           `${decision.reason} Waiting for a human (approval ${details.approvalId}); retry the same call to continue.`,
@@ -222,6 +263,7 @@ export function createProxyServer(ctx: ProxyContext): Server {
           { ...decisionLog, outcome: "denied", code, approvalId: details.approvalId },
           "tools/call",
         );
+        await auditResult(code, { approvalId: details.approvalId });
         const note = outcome.approval.decisionNote;
         return denied(
           code,
@@ -237,16 +279,13 @@ export function createProxyServer(ctx: ProxyContext): Server {
       log.info({ ...decisionLog, outcome: "approved", approvalId: details.approvalId }, "approval");
     }
 
+    // The call has happened once it is forwarded: a failed result record is logged (in
+    // audit()) but does not change what the agent gets back.
     try {
       const result = await ctx.pool.call(tool, args);
-      log.info(
-        {
-          ...decisionLog,
-          outcome: result.isError === true ? "tool_error" : "ok",
-          latencyMs: elapsed(started),
-        },
-        "tools/call",
-      );
+      const outcome = result.isError === true ? "tool_error" : "ok";
+      log.info({ ...decisionLog, outcome, latencyMs: elapsed(started) }, "tools/call");
+      await auditResult(outcome);
       return result;
     } catch (err) {
       if (err instanceof McpError) {
@@ -255,6 +294,7 @@ export function createProxyServer(ctx: ProxyContext): Server {
           { outcome: "upstream_mcp_error", code: err.code, latencyMs: elapsed(started) },
           "tools/call",
         );
+        await auditResult("upstream_mcp_error");
         throw err;
       }
       // Anything else (crashed upstream, broken pipe) is internal. Log the detail, return a
@@ -263,6 +303,7 @@ export function createProxyServer(ctx: ProxyContext): Server {
         { outcome: "upstream_failure", err, latencyMs: elapsed(started) },
         "tools/call failed",
       );
+      await auditResult("upstream_failure");
       const message =
         err instanceof UpstreamUnavailableError
           ? `Upstream for tool ${name} is unavailable`

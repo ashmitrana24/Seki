@@ -171,7 +171,7 @@ describe("approvals (FR6)", () => {
     }
   });
 
-  it("does not run an approved call for an agent revoked while it waited", async () => {
+  it("revoking the agent while its call waits expires the request: it cannot be approved", async () => {
     const { token } = await tg.store.agents.create("doomed-approver", "Doomed");
     const s = await session(token);
     try {
@@ -179,8 +179,10 @@ describe("approvals (FR6)", () => {
       const call = s.send("f@partner.test");
       const pending = await pendingFor("f@partner.test");
       await tg.store.agents.revoke("doomed-approver");
-      await tg.store.approvals.decide(pending.id, "approved", "alice");
-      expect(meta(await call).code).toBe("agent_revoked");
+      await expect(tg.store.approvals.decide(pending.id, "approved", "alice")).rejects.toThrow(
+        /not pending/,
+      );
+      expect(meta(await call).code).toBe("approval_expired");
       expect(await sent()).toBe(before);
     } finally {
       await s.close().catch(() => undefined);

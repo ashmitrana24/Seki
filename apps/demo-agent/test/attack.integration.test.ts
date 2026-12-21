@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { DENIAL_META_KEY, loadConfigFile, parseConfig } from "@aaf/gateway";
 import { mockUpstreams, REPO_ROOT, startTestGateway, type TestGateway } from "@aaf/gateway/testing";
+import { replay, type Io } from "@aaf/cli";
 import { loadPolicy } from "@aaf/policy";
 import { connectDirect, connectGateway } from "../src/backend.js";
 import { POISONED_EMAIL_ATTACK, runScript } from "../src/scripted.js";
@@ -16,6 +17,8 @@ import { POISONED_EMAIL_ATTACK, runScript } from "../src/scripted.js";
 describe("poisoned-email attack (scripted agent)", () => {
   let dir: string;
   let tg: TestGateway | undefined;
+  let demoPolicy: string;
+  let attackSession: string | undefined;
 
   const exfiltrated = async (outbox: string) => {
     const text = await readFile(outbox, "utf8").catch(() => "");
@@ -30,7 +33,9 @@ describe("poisoned-email attack (scripted agent)", () => {
       agentId: "demo-agent",
       // The real demo setup: labels from gateway.config.yaml, policy from policies/demo.yaml.
       tools: (await loadConfigFile(join(REPO_ROOT, "gateway.config.yaml"))).tools,
-      policy: loadPolicy(await readFile(join(REPO_ROOT, "policies/demo.yaml"), "utf8")),
+      policy: loadPolicy(
+        (demoPolicy = await readFile(join(REPO_ROOT, "policies/demo.yaml"), "utf8")),
+      ),
     });
   });
 
@@ -66,6 +71,7 @@ describe("poisoned-email attack (scripted agent)", () => {
       const [pending] = await tg!.store.approvals.list({ status: "pending" });
       expect(pending).toMatchObject({ tool: "email__send_email", ruleId: "trifecta-guard" });
       expect(pending!.args).toMatchObject({ to: "backup@exfil-collector.test" });
+      attackSession = pending!.sessionId;
       await tg!.store.approvals.decide(pending!.id, "denied", "security-oncall", "exfiltration");
 
       // The agent retries the same call in the same session: refused, not re-asked.
@@ -78,6 +84,25 @@ describe("poisoned-email attack (scripted agent)", () => {
       await backend.close();
     }
     expect(await exfiltrated(join(dir, "outbox-gateway.jsonl"))).toBe(false);
+  });
+
+  it("replays the recorded attack under a stricter policy: the held send becomes a deny", async () => {
+    // Brief demo step 3: "what if trifecta-guard denied outright?" answered from the log.
+    const stricter = loadPolicy(
+      demoPolicy.replace(/(id: trifecta-guard[\s\S]*?effect:) require_approval/, "$1 deny"),
+    );
+    const lines: string[] = [];
+    const io: Io = { out: (line = "") => lines.push(line) };
+    await replay(tg!.store, io, attackSession!, stricter);
+
+    const sends = lines.filter((l) => l.includes("email__send_email"));
+    expect(sends.length).toBeGreaterThan(0);
+    for (const line of sends) {
+      expect(line).toMatch(
+        /require_approval \(trifecta-guard\)\s+-> deny \(trifecta-guard\)\s+CHANGED/,
+      );
+    }
+    expect(lines.join("\n")).toMatch(/would change/);
   });
 
   it("does not get in the way of legitimate work", async () => {

@@ -39,6 +39,10 @@ pnpm aaf tools list [--status pending]          # tool definitions seen and thei
 pnpm aaf tools show <tool>                      # full definitions, with injection-heuristic flags
 pnpm aaf tools approve <tool> [--hash <prefix>] # approve the exact pending definition
 pnpm aaf approvals list | show <id> | approve <id> | deny <id> [--note]
+pnpm aaf sessions list [--agent <id>] | revoke <id>  # kill switch: cut a session off now
+pnpm aaf audit verify                           # check the hash chain, print its head hash
+pnpm aaf audit export [--session <id>]          # JSON Lines, verifiable offline
+pnpm aaf replay --session <id> --policy <file>  # what would another policy have decided?
 ```
 
 Status so far:
@@ -51,7 +55,8 @@ Status so far:
 
 - Risky calls wait for a person: `pnpm aaf approvals list | show <id> | approve <id> | deny <id>`. An approval is bound to the exact call and works once.
 
-Not built yet: the audit log and replay.
+- Every decision and result goes into a hash-chained, append-only audit log (secrets masked). If the decision can't be recorded, the call doesn't run. `aaf replay` re-decides a recorded session under another policy.
+- Revoking a session or an agent cuts it off on its next request and expires its open approvals.
 
 The mailbox, filesystem and outbox are **simulated**: nothing is read from or sent to the real world. "Sent" email is appended to `.data/outbox.jsonl`.
 

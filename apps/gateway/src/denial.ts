@@ -11,7 +11,8 @@ export type DenialCode =
   | "approval_expired"
   | "approval_consumed"
   | "approval_unavailable"
-  | "agent_revoked";
+  | "agent_revoked"
+  | "audit_unavailable";
 
 export const DENIAL_META_KEY = "aaf/decision";
 

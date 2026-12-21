@@ -1,4 +1,4 @@
-import type { Pool } from "./db.js";
+import type { Queryable } from "./db.js";
 
 export type ApprovalStatus = "pending" | "approved" | "denied" | "expired" | "consumed";
 
@@ -63,7 +63,7 @@ interface Row {
 }
 
 export class ApprovalStore {
-  constructor(private readonly pool: Pool) {}
+  constructor(private readonly db: Queryable) {}
 
   /**
    * The approval governing this exact call. In order:
@@ -74,7 +74,7 @@ export class ApprovalStore {
    *    unique index; the loser reads the winner's row.
    */
   async openOrAttach(req: ApprovalRequest): Promise<Approval> {
-    await this.pool.query(
+    await this.db.query(
       `UPDATE approvals SET status = 'expired'
         WHERE binding_hash = $1 AND status IN ('pending', 'approved', 'denied') AND expires_at <= now()`,
       [req.bindingHash],
@@ -82,7 +82,7 @@ export class ApprovalStore {
     const live = await this.liveFor(req.bindingHash);
     if (live) return live;
 
-    await this.pool.query(
+    await this.db.query(
       `INSERT INTO approvals (session_id, agent_id, tool, args, binding_hash, rule_id, reason,
                               policy_version, session_summary, expires_at)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now() + make_interval(secs => $10))
@@ -106,7 +106,7 @@ export class ApprovalStore {
   }
 
   private async liveFor(bindingHash: string): Promise<Approval | null> {
-    const result = await this.pool.query<Row>(
+    const result = await this.db.query<Row>(
       `SELECT ${COLUMNS} FROM approvals
         WHERE binding_hash = $1 AND status IN ('pending', 'approved', 'denied') AND expires_at > now()
         ORDER BY created_at DESC LIMIT 1`,
@@ -117,9 +117,7 @@ export class ApprovalStore {
   }
 
   async get(id: string): Promise<Approval | null> {
-    const result = await this.pool.query<Row>(`SELECT ${COLUMNS} FROM approvals WHERE id = $1`, [
-      id,
-    ]);
+    const result = await this.db.query<Row>(`SELECT ${COLUMNS} FROM approvals WHERE id = $1`, [id]);
     const row = result.rows[0];
     return row ? toApproval(row) : null;
   }
@@ -127,7 +125,7 @@ export class ApprovalStore {
   /** Approvals whose id starts with the prefix (for the CLI). */
   async findByPrefix(prefix: string): Promise<Approval[]> {
     if (!/^[0-9a-f-]{1,36}$/.test(prefix)) return [];
-    const result = await this.pool.query<Row>(
+    const result = await this.db.query<Row>(
       `SELECT ${COLUMNS} FROM approvals WHERE id::text LIKE $1 ORDER BY created_at LIMIT 10`,
       [`${prefix}%`],
     );
@@ -135,7 +133,7 @@ export class ApprovalStore {
   }
 
   async list(filter: { status?: ApprovalStatus } = {}): Promise<Approval[]> {
-    const result = await this.pool.query<Row>(
+    const result = await this.db.query<Row>(
       `SELECT ${COLUMNS} FROM approvals WHERE ($1::text IS NULL OR status = $1)
         ORDER BY created_at DESC LIMIT 200`,
       [filter.status ?? null],
@@ -150,7 +148,7 @@ export class ApprovalStore {
     decidedBy: string,
     note?: string,
   ): Promise<Approval> {
-    const result = await this.pool.query<Row>(
+    const result = await this.db.query<Row>(
       `UPDATE approvals
           SET status = $2, decided_at = now(), decided_by = $3, decision_note = $4
         WHERE id = $1 AND status = 'pending' AND expires_at > now()
@@ -167,7 +165,7 @@ export class ApprovalStore {
    * exactly one gets `true`.
    */
   async consume(id: string): Promise<boolean> {
-    const result = await this.pool.query(
+    const result = await this.db.query(
       `UPDATE approvals SET status = 'consumed', consumed_at = now()
         WHERE id = $1 AND status = 'approved' AND expires_at > now()`,
       [id],

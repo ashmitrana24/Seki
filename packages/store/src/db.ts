@@ -4,6 +4,9 @@ import { runner } from "node-pg-migrate";
 
 export type Pool = pg.Pool;
 
+/** A pool or a client inside a transaction: stores run their queries on either. */
+export type Queryable = Pick<Pool, "query">;
+
 export const MIGRATIONS_DIR = fileURLToPath(new URL("../migrations", import.meta.url));
 
 export interface PoolOptions {
