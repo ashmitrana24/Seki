@@ -12,3 +12,4 @@ Each significant decision gets a short record: context, decision, alternatives, 
 | [0006](0006-demo-llm-groq.md)                | Groq for the demo agent, scripted agent for tests                         |
 | [0007](0007-monorepo-no-build-step.md)       | pnpm workspace, TS run directly in dev, hybrid Docker setup               |
 | [0008](0008-canonical-json-hashing.md)       | Canonical JSON for every hash                                             |
+| [0009](0009-transparent-proxy-design.md)     | Transparent proxy: namespacing, raw forwarding, error mapping             |

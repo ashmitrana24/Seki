@@ -1,0 +1,18 @@
+{
+  "name": "@aaf/gateway",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@aaf/shared": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "fastify": "5.12.10",
+    "pino": "10.4.0",
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  }
+}

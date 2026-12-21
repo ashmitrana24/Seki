@@ -1,0 +1,16 @@
+{
+  "name": "@aaf/demo-agent",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@aaf/gateway": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "openai": "7.80.0",
+    "zod": "4.6.7"
+  }
+}
