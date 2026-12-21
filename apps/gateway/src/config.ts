@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
+import { CAPABILITY_LABELS } from "@aaf/shared";
 
 /**
  * Upstream names become the namespace prefix of every tool (`<upstream>__<tool>`). They are
@@ -28,18 +29,7 @@ const upstreamSchema = z
   })
   .strict();
 
-/**
- * Capability labels (FR3). Policies refer to labels, not tool names, so one rule such as
- * "no external send after reading private data" covers every tool that can do it.
- */
-export const CAPABILITY_LABELS = [
-  "reads_private",
-  "ingests_untrusted",
-  "sends_external",
-  "destructive",
-  "spends_money",
-] as const;
-export type CapabilityLabel = (typeof CAPABILITY_LABELS)[number];
+export { CAPABILITY_LABELS, type CapabilityLabel } from "@aaf/shared";
 
 const toolConfigSchema = z
   .object({
@@ -91,6 +81,8 @@ const configSchema = z
       })
       .strict()
       .prefault({}),
+    /** Policy file (YAML), relative to this config file. */
+    policy: z.string().min(1),
     /** Labels per namespaced tool. Unlisted tools get every label (treated as high risk). */
     tools: z.record(z.string(), toolConfigSchema).default({}),
   })
@@ -113,6 +105,7 @@ export function parseConfig(raw: unknown, baseDir: string): GatewayConfig {
     throw new ConfigError(`Invalid gateway config:\n${details}`);
   }
   const config = result.data;
+  config.policy = resolve(baseDir, config.policy);
   for (const u of config.upstreams) {
     u.cwd = resolve(baseDir, u.cwd ?? ".");
     if (u.command === "node") u.command = process.execPath;

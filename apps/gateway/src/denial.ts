@@ -1,7 +1,8 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
-/** Machine-readable reasons the firewall stops a call. Policy rule ids join these in Phase 3. */
-export type DenialCode = "tool_not_approved" | "tool_rejected" | "gateway_error";
+/** Machine-readable reasons the firewall stops a call. */
+export type DenialCode =
+  "tool_not_approved" | "tool_rejected" | "invalid_arguments" | "policy_deny" | "approval_required";
 
 export const DENIAL_META_KEY = "aaf/decision";
 
@@ -11,7 +12,12 @@ export const DENIAL_META_KEY = "aaf/decision";
  * instead of the client crashing. The structured `_meta` entry carries the code and callId
  * for tools and tests; the text is for humans and models.
  */
-export function denied(code: DenialCode, reason: string, callId: string): CallToolResult {
+export function denied(
+  code: DenialCode,
+  reason: string,
+  callId: string,
+  rule?: { ruleId: string; policyVersion: string },
+): CallToolResult {
   return {
     isError: true,
     content: [
@@ -20,6 +26,6 @@ export function denied(code: DenialCode, reason: string, callId: string): CallTo
         text: `Blocked by Agent Action Firewall: ${reason} (code: ${code}, callId: ${callId})`,
       },
     ],
-    _meta: { [DENIAL_META_KEY]: { decision: "deny", code, callId } },
+    _meta: { [DENIAL_META_KEY]: { decision: "deny", code, callId, ...rule } },
   };
 }

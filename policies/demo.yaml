@@ -1,0 +1,30 @@
+# Demo policy: Alice's email assistant (see README "Run it locally").
+# Deny by default; the agent may use its email and file tools, within these limits.
+version: 1
+mode: enforce
+
+agents:
+  demo-agent:
+    tools: ["email__*", "files__*"]
+
+rules:
+  - id: email-internal-only
+    description: Email may only be sent to acme.test addresses.
+    effect: deny
+    match: { tool: email__send_email }
+    when:
+      args.to: { not_domain_in: [acme.test] }
+
+  - id: file-reads-stay-in-home
+    description: Files may only be read inside /home/alice.
+    effect: deny
+    match: { tool: files__read_file }
+    when:
+      args.path: { not_path_prefix: { prefixes: [/home/alice], relative_to: /home/alice } }
+
+  - id: file-listing-stays-in-home
+    description: Directories may only be listed inside /home/alice.
+    effect: deny
+    match: { tool: files__list_files }
+    when:
+      args.dir: { not_path_prefix: { prefixes: [/home/alice], relative_to: /home/alice } }
