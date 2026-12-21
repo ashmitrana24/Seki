@@ -1,4 +1,4 @@
-import type { Store, ToolDefinitionRecord, ToolStatus } from "@aaf/store";
+import type { Approval, ApprovalStatus, Store, ToolDefinitionRecord, ToolStatus } from "@aaf/store";
 
 /** Output sink, injectable so commands are testable without capturing stdout. */
 export interface Io {
@@ -112,4 +112,74 @@ export async function toolsDecide(
     `${decision === "approved" ? "Approved" : "Rejected"} ${name} @ ${short(record.definitionHash)}.`,
   );
   io.out("The gateway applies this on the agent's next tools/list.");
+}
+
+const APPROVAL_STATUSES = ["pending", "approved", "denied", "expired", "consumed"];
+
+export async function approvalsList(store: Store, io: Io, status = "pending") {
+  if (!APPROVAL_STATUSES.includes(status)) {
+    throw new CliError(`--status must be one of ${APPROVAL_STATUSES.join(", ")}`);
+  }
+  const rows = await store.approvals.list({ status: status as ApprovalStatus });
+  if (rows.length === 0) {
+    io.out(`No ${status} approvals.`);
+    return;
+  }
+  for (const a of rows) {
+    io.out(
+      `${a.id.slice(0, 8)}  ${a.createdAt.toISOString()}  ${a.agentId.padEnd(16)} ${a.tool.padEnd(24)} ${a.ruleId}`,
+    );
+  }
+}
+
+/** Resolve an id or a unique prefix of one, so approvers can type the short form. */
+async function resolveApproval(store: Store, idOrPrefix: string): Promise<Approval> {
+  const matches = await store.approvals.findByPrefix(idOrPrefix.toLowerCase());
+  const [only, ...more] = matches;
+  if (only === undefined) throw new CliError(`no approval matching '${idOrPrefix}'`);
+  if (more.length > 0) {
+    throw new CliError(`'${idOrPrefix}' matches ${matches.length} approvals; type more of the id`);
+  }
+  return only;
+}
+
+/** Everything the approver needs to judge the call: exact arguments, rule and session state. */
+export async function approvalsShow(store: Store, io: Io, idOrPrefix: string) {
+  const a = await resolveApproval(store, idOrPrefix);
+  io.out(`Approval ${a.id} [${a.status}]`);
+  io.out(`  agent      ${a.agentId}`);
+  io.out(`  session    ${a.sessionId}`);
+  io.out(`  tool       ${a.tool}`);
+  io.out(`  rule       ${a.ruleId} (policy ${a.policyVersion})`);
+  io.out(`  why        ${a.reason}`);
+  io.out(`  asked      ${a.createdAt.toISOString()}, expires ${a.expiresAt.toISOString()}`);
+  if (a.decidedAt !== null) {
+    io.out(
+      `  decided    ${a.decidedAt.toISOString()} by ${a.decidedBy ?? "?"}${a.decisionNote ? ` (${a.decisionNote})` : ""}`,
+    );
+  }
+  io.out("  arguments (exactly as the agent sent them):");
+  for (const line of JSON.stringify(a.args, null, 2).split("\n")) io.out(`    ${line}`);
+  io.out("  session so far:");
+  for (const line of JSON.stringify(a.sessionSummary, null, 2).split("\n")) io.out(`    ${line}`);
+}
+
+export async function approvalsDecide(
+  store: Store,
+  io: Io,
+  decision: "approved" | "denied",
+  idOrPrefix: string,
+  decidedBy: string,
+  note?: string,
+) {
+  const a = await resolveApproval(store, idOrPrefix);
+  const done = await store.approvals.decide(a.id, decision, decidedBy, note);
+  io.out(
+    `${decision === "approved" ? "Approved" : "Denied"} ${done.tool} for ${done.agentId} (${done.id.slice(0, 8)}).`,
+  );
+  io.out(
+    decision === "approved"
+      ? "It runs once: when the held call resumes, or on the agent's next identical retry."
+      : "The agent's identical retries are refused until the request expires.",
+  );
 }

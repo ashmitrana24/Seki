@@ -4,7 +4,8 @@ import tseslint from "typescript-eslint";
 import { defineConfig } from "eslint/config";
 
 export default defineConfig(
-  { ignores: ["**/node_modules/**", "**/dist/**", "**/coverage/**"] },
+  // apps/web is checked by its own `next build` and has React-specific rules.
+  { ignores: ["**/node_modules/**", "**/dist/**", "**/coverage/**", "apps/web/**"] },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   {

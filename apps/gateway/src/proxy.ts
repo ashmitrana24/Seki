@@ -10,7 +10,11 @@ import {
   McpError,
 } from "@modelcontextprotocol/sdk/types.js";
 import { evaluate, type CompiledPolicy } from "@aaf/policy";
+import { hashCanonical } from "@aaf/shared";
+import type { Store } from "@aaf/store";
+import { holdForDecision } from "./approval-flow.js";
 import type { ArgumentValidator } from "./arguments.js";
+import type { GatewayConfig } from "./config.js";
 import type { SessionTracker } from "./session-state.js";
 import { denied } from "./denial.js";
 import type { Logger } from "./logger.js";
@@ -23,6 +27,8 @@ export interface ProxyContext {
   policy: CompiledPolicy;
   validator: ArgumentValidator;
   tracker: SessionTracker;
+  store: Store;
+  approvals: GatewayConfig["approvals"];
   log: Logger;
   /** Authenticated agent that owns this session. */
   agentId: string;
@@ -59,7 +65,7 @@ export function createProxyServer(ctx: ProxyContext): Server {
     return { tools: ctx.registry.approved().map((t) => t.tool.definition) };
   });
 
-  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
     const callId = randomUUID();
     const started = performance.now();
     const { name, arguments: args } = request.params;
@@ -127,12 +133,13 @@ export function createProxyServer(ctx: ProxyContext): Server {
     // No await from here to tracker.record(): check-and-update must be atomic (see
     // SessionTracker), or parallel calls could all pass on the same stale state.
     const evalStarted = performance.now();
+    const view = ctx.tracker.view(facts);
     const decision = evaluate(ctx.policy, {
       agent: ctx.agentId,
       tool: name,
       labels: registered.labels,
       args: callArgs,
-      ...ctx.tracker.view(facts),
+      ...view,
     });
     ctx.tracker.record(facts, decision.mode === "dry_run" || decision.effect === "allow");
     const decisionLog = {
@@ -152,14 +159,82 @@ export function createProxyServer(ctx: ProxyContext): Server {
       log.warn({ ...decisionLog, outcome: "denied", code: "policy_deny" }, "tools/call");
       return denied("policy_deny", decision.reason, callId, rule);
     } else if (decision.effect === "require_approval") {
-      // No approval service yet (Phase 5): failing closed means denying.
-      log.warn({ ...decisionLog, outcome: "denied", code: "approval_required" }, "tools/call");
-      return denied(
-        "approval_required",
-        `${decision.reason} (requires human approval, which is not available)`,
-        callId,
-        rule,
-      );
+      // FR6: ask a human, bound to this exact call (ADR 0014). Anything that fails here
+      // denies; only an approved, unused, unexpired approval for these exact arguments
+      // lets the call through.
+      let outcome;
+      try {
+        const approval = await ctx.store.approvals.openOrAttach({
+          sessionId,
+          agentId: ctx.agentId,
+          tool: name,
+          args: callArgs,
+          bindingHash: hashCanonical({ session: sessionId, tool: name, args: callArgs }),
+          ruleId: decision.ruleId,
+          reason: decision.reason,
+          policyVersion: decision.policyVersion,
+          sessionSummary: view.session,
+          ttlSeconds: ctx.approvals.ttlSeconds,
+        });
+        outcome = await holdForDecision(
+          ctx.store.approvals,
+          approval,
+          ctx.approvals.holdSeconds * 1000,
+          extra.signal,
+        );
+        if (outcome.kind === "approved") {
+          if (!(await ctx.store.agents.isActive(ctx.agentId))) {
+            log.warn({ ...decisionLog, outcome: "denied", code: "agent_revoked" }, "tools/call");
+            return denied("agent_revoked", "the agent was revoked while waiting", callId, rule);
+          }
+          if (!(await ctx.store.approvals.consume(approval.id))) {
+            log.warn(
+              { ...decisionLog, outcome: "denied", code: "approval_consumed" },
+              "tools/call",
+            );
+            return denied("approval_consumed", "this approval was already used", callId, {
+              ...rule,
+              approvalId: approval.id,
+            });
+          }
+        }
+      } catch (err) {
+        log.error(
+          { ...decisionLog, err, outcome: "denied", code: "approval_unavailable" },
+          "tools/call",
+        );
+        return denied("approval_unavailable", "the approval service is unavailable", callId, rule);
+      }
+
+      const details = { ...rule, approvalId: outcome.approval.id };
+      if (outcome.kind === "pending") {
+        log.info({ ...decisionLog, outcome: "held", approvalId: details.approvalId }, "tools/call");
+        return denied(
+          "approval_pending",
+          `${decision.reason} Waiting for a human (approval ${details.approvalId}); retry the same call to continue.`,
+          callId,
+          details,
+        );
+      }
+      if (outcome.kind === "denied" || outcome.kind === "expired") {
+        const code = outcome.kind === "denied" ? "approval_denied" : "approval_expired";
+        log.warn(
+          { ...decisionLog, outcome: "denied", code, approvalId: details.approvalId },
+          "tools/call",
+        );
+        const note = outcome.approval.decisionNote;
+        return denied(
+          code,
+          outcome.kind === "denied"
+            ? `a human denied this call${note ? `: ${note}` : ""}`
+            : "the approval request expired",
+          callId,
+          details,
+        );
+      }
+      // Approved and consumed: it now counts and taints like an allowed call.
+      ctx.tracker.commitApproved(facts);
+      log.info({ ...decisionLog, outcome: "approved", approvalId: details.approvalId }, "approval");
     }
 
     try {

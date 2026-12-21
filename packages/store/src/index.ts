@@ -9,6 +9,13 @@ export {
 } from "./agents.js";
 export { SessionStore, type SessionRecord } from "./sessions.js";
 export {
+  ApprovalStore,
+  ApprovalStoreError,
+  type Approval,
+  type ApprovalRequest,
+  type ApprovalStatus,
+} from "./approvals.js";
+export {
   ToolStore,
   ToolStoreError,
   type Observation,
@@ -18,6 +25,7 @@ export {
 
 import type { Pool } from "./db.js";
 import { AgentStore } from "./agents.js";
+import { ApprovalStore } from "./approvals.js";
 import { SessionStore } from "./sessions.js";
 import { ToolStore } from "./tools.js";
 
@@ -26,6 +34,7 @@ export interface Store {
   agents: AgentStore;
   sessions: SessionStore;
   tools: ToolStore;
+  approvals: ApprovalStore;
 }
 
 export function createStore(pool: Pool): Store {
@@ -34,5 +43,6 @@ export function createStore(pool: Pool): Store {
     agents: new AgentStore(pool),
     sessions: new SessionStore(pool),
     tools: new ToolStore(pool),
+    approvals: new ApprovalStore(pool),
   };
 }

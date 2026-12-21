@@ -86,6 +86,20 @@ export class SessionTracker {
     if (letThrough) for (const l of call.labels) s.usedLabels.add(l);
   }
 
+  /**
+   * A call held for approval was approved and is about to run. Its attempt was already
+   * counted when it was held; now it counts, spends and taints like an allowed call.
+   */
+  commitApproved(call: CallFacts): void {
+    const s = this.session(call);
+    const a = this.agent(call.agentId);
+    for (const c of [s, a]) {
+      c.callCount += 1;
+      c.spend += call.spend;
+    }
+    for (const l of call.labels) s.usedLabels.add(l);
+  }
+
   /** Forget a closed session. Agent counters persist for the life of the process. */
   drop(sessionId: string): void {
     this.sessions.delete(sessionId);

@@ -2,7 +2,16 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 
 /** Machine-readable reasons the firewall stops a call. */
 export type DenialCode =
-  "tool_not_approved" | "tool_rejected" | "invalid_arguments" | "policy_deny" | "approval_required";
+  | "tool_not_approved"
+  | "tool_rejected"
+  | "invalid_arguments"
+  | "policy_deny"
+  | "approval_pending"
+  | "approval_denied"
+  | "approval_expired"
+  | "approval_consumed"
+  | "approval_unavailable"
+  | "agent_revoked";
 
 export const DENIAL_META_KEY = "aaf/decision";
 
@@ -16,7 +25,7 @@ export function denied(
   code: DenialCode,
   reason: string,
   callId: string,
-  rule?: { ruleId: string; policyVersion: string },
+  details?: { ruleId?: string; policyVersion?: string; approvalId?: string },
 ): CallToolResult {
   return {
     isError: true,
@@ -26,6 +35,6 @@ export function denied(
         text: `Blocked by Agent Action Firewall: ${reason} (code: ${code}, callId: ${callId})`,
       },
     ],
-    _meta: { [DENIAL_META_KEY]: { decision: "deny", code, callId, ...rule } },
+    _meta: { [DENIAL_META_KEY]: { decision: "deny", code, callId, ...details } },
   };
 }

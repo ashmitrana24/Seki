@@ -38,6 +38,7 @@ pnpm aaf agents list | revoke <id> | token <id>
 pnpm aaf tools list [--status pending]          # tool definitions seen and their review state
 pnpm aaf tools show <tool>                      # full definitions, with injection-heuristic flags
 pnpm aaf tools approve <tool> [--hash <prefix>] # approve the exact pending definition
+pnpm aaf approvals list | show <id> | approve <id> | deny <id> [--note]
 ```
 
 Status so far:
@@ -48,7 +49,9 @@ Status so far:
 - Policies can see session state, so the **trifecta guard** works: once a session has read private data and untrusted content, an external send needs a human. Budgets and rate limits use the same mechanism.
 - **The demo attack is contained**: the agent still reads the poisoned email and the key file, but the send to the attacker is stopped by rule `trifecta-guard`.
 
-Not built yet: human approvals (an approval-required call is currently denied, which is fail closed) and the audit log.
+- Risky calls wait for a person: `pnpm aaf approvals list | show <id> | approve <id> | deny <id>`. An approval is bound to the exact call and works once.
+
+Not built yet: the audit log and replay.
 
 The mailbox, filesystem and outbox are **simulated**: nothing is read from or sent to the real world. "Sent" email is appended to `.data/outbox.jsonl`.
 

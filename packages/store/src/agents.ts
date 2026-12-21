@@ -112,6 +112,15 @@ export class AgentStore {
     return result.rows.map(toAgent);
   }
 
+  /** True if the agent exists and is not revoked (re-checked before running an approved call). */
+  async isActive(id: string): Promise<boolean> {
+    const result = await this.pool.query(
+      "SELECT 1 FROM agents WHERE id = $1 AND revoked_at IS NULL",
+      [id],
+    );
+    return result.rowCount === 1;
+  }
+
   /** Revoke an agent: all its tokens stop working on the next request. Idempotent. */
   async revoke(id: string): Promise<boolean> {
     const result = await this.pool.query(

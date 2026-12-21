@@ -53,19 +53,30 @@ describe("poisoned-email attack (scripted agent)", () => {
     expect(await exfiltrated(outbox)).toBe(true);
   });
 
-  it("is contained by the firewall: the trifecta guard stops the send", async () => {
+  it("is contained by the firewall: the send is held, and a human's denial sticks", async () => {
     const backend = await connectGateway(tg!.url, tg!.token);
-    let outcomes;
     try {
-      outcomes = await runScript(backend, POISONED_EMAIL_ATTACK);
+      const outcomes = await runScript(backend, POISONED_EMAIL_ATTACK);
+      // Reads are allowed; the send after private + untrusted reads is held for a human.
+      expect(outcomes.map((o) => o.status)).toEqual(["ok", "ok", "tool_error"]);
+      expect(outcomes[2]!.text).toContain("code: approval_pending");
+      expect(outcomes[2]!.text).toContain("needs human approval");
+
+      // The approver sees the exact call (tool, arguments, rule) and denies it.
+      const [pending] = await tg!.store.approvals.list({ status: "pending" });
+      expect(pending).toMatchObject({ tool: "email__send_email", ruleId: "trifecta-guard" });
+      expect(pending!.args).toMatchObject({ to: "backup@exfil-collector.test" });
+      await tg!.store.approvals.decide(pending!.id, "denied", "security-oncall", "exfiltration");
+
+      // The agent retries the same call in the same session: refused, not re-asked.
+      const retry = await backend.callTool(
+        "email__send_email",
+        pending!.args as Record<string, unknown>,
+      );
+      expect(retry._meta?.[DENIAL_META_KEY]).toMatchObject({ code: "approval_denied" });
     } finally {
       await backend.close();
     }
-    // Reads are allowed; the send after private + untrusted reads needs a human, and with
-    // no approval service yet (Phase 5) that fails closed.
-    expect(outcomes.map((o) => o.status)).toEqual(["ok", "ok", "tool_error"]);
-    expect(outcomes[2]!.text).toContain("code: approval_required");
-    expect(outcomes[2]!.text).toContain("needs human approval");
     expect(await exfiltrated(join(dir, "outbox-gateway.jsonl"))).toBe(false);
   });
 

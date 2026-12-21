@@ -151,6 +151,8 @@ export function createHttpApp({ config, pool, registry, store, policy, validator
         policy,
         validator,
         tracker,
+        store,
+        approvals: config.approvals,
         log,
         agentId: owner,
         sessionId: () => transport.sessionId,

@@ -18,6 +18,8 @@ export interface TestGatewayOptions {
   extraUpstreams?: unknown[];
   /** Default: allow everything, so a test sees plain proxying. */
   policy?: CompiledPolicy;
+  /** Default: a 0.5 s hold, so tests that wait for a human stay fast. */
+  approvals?: { holdSeconds?: number; ttlSeconds?: number };
   /** Id of the agent whose token is returned. Default `test-agent`. */
   agentId?: string;
 }
@@ -60,6 +62,7 @@ export async function startTestGateway(options: TestGatewayOptions): Promise<Tes
         // Only main.ts reads this path; tests pass the compiled policy directly.
         policy: "policies/demo.yaml",
         registry: { trustOnFirstUse: options.trustOnFirstUse ?? true },
+        approvals: { holdSeconds: 0.5, ttlSeconds: 60, ...options.approvals },
         tools: options.tools ?? {},
         upstreams: [...mockUpstreams(options.outboxPath), ...(options.extraUpstreams ?? [])],
       },

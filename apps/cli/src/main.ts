@@ -3,6 +3,9 @@ import { Command } from "commander";
 import { createPool, createStore, migrate, type Store } from "@aaf/store";
 import {
   agentsCreate,
+  approvalsDecide,
+  approvalsList,
+  approvalsShow,
   agentsList,
   agentsRevoke,
   agentsToken,
@@ -95,6 +98,31 @@ for (const [verb, decision] of [
       withStore((s) => toolsDecide(s, io, decision, name, opts.hash, operator())),
     );
 }
+
+const approvals = program.command("approvals").description("decide calls held for a human");
+approvals
+  .command("list")
+  .description("list approval requests (pending by default)")
+  .option("--status <status>", "pending | approved | denied | expired | consumed", "pending")
+  .action((opts: { status: string }) => withStore((s) => approvalsList(s, io, opts.status)));
+approvals
+  .command("show <id>")
+  .description("show the exact call, the rule and the session state")
+  .action((id: string) => withStore((s) => approvalsShow(s, io, id)));
+approvals
+  .command("approve <id>")
+  .description("let the call run, once")
+  .option("--note <text>", "why")
+  .action((id: string, opts: { note?: string }) =>
+    withStore((s) => approvalsDecide(s, io, "approved", id, operator(), opts.note)),
+  );
+approvals
+  .command("deny <id>")
+  .description("refuse the call")
+  .option("--note <text>", "why")
+  .action((id: string, opts: { note?: string }) =>
+    withStore((s) => approvalsDecide(s, io, "denied", id, operator(), opts.note)),
+  );
 
 program.parseAsync().catch((err: unknown) => {
   const message = err instanceof Error ? err.message : String(err);
