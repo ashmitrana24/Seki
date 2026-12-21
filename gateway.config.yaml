@@ -19,6 +19,8 @@ tools:
   email__send_email: { labels: [sends_external] }
   files__read_file: { labels: [reads_private] }
   files__list_files: { labels: [reads_private] }
+  db__query: { labels: [reads_private] }
+  payments__create_refund: { labels: [spends_money], spend_arg: amount }
 
 upstreams:
   - name: email
@@ -31,3 +33,16 @@ upstreams:
   - name: files
     command: node
     args: ["--import", "tsx", "servers/mock-files/src/main.ts"]
+
+  # SIMULATED company database (in memory, rebuilt on start): schemas analytics and hr.
+  - name: db
+    command: node
+    args:
+      ["--disable-warning=ExperimentalWarning", "--import", "tsx", "servers/mock-db/src/main.ts"]
+
+  - name: payments
+    command: node
+    args: ["--import", "tsx", "servers/mock-payments/src/main.ts"]
+    env:
+      # SIMULATED: refunds are appended here; no money moves.
+      AAF_LEDGER_PATH: .data/ledger.jsonl

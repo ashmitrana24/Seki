@@ -1,0 +1,14 @@
+# Use case: a support agent may read the inbox and email colleagues, never outsiders.
+version: 1
+
+agents:
+  support-bot:
+    tools: ["email__*"]
+
+rules:
+  - id: no-external-email
+    description: The support agent may only email addresses at acme.test.
+    effect: deny
+    match: { agent: support-bot, labels_any: [sends_external] }
+    when:
+      args.to: { not_domain_in: [acme.test] }

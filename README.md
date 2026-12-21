@@ -10,7 +10,7 @@ Prompt injection is not expected to be fully solvable. An agent that can read pr
 
 ## Development
 
-Requirements: Node.js >= 22.12 (24 recommended), pnpm 10 (via `corepack pnpm` if pnpm isn't installed), and Docker for Postgres (from Phase 2).
+Requirements: Node.js >= 22.13 (24 recommended), pnpm 10 (via `corepack pnpm` if pnpm isn't installed), and Docker for Postgres (from Phase 2).
 
 ```sh
 pnpm install
@@ -57,8 +57,11 @@ Status so far:
 
 - Every decision and result goes into a hash-chained, append-only audit log (secrets masked). If the decision can't be recorded, the call doesn't run. `aaf replay` re-decides a recorded session under another policy.
 - Revoking a session or an agent cuts it off on its next request and expires its open approvals.
+- `allow_with_redaction` masks fields and patterns (emails, credentials) in a tool's result before the agent sees it.
+- The `sql` rule only lets through a single SELECT on the schemas a policy names; anything it cannot prove safe is denied.
+- Example policies for common use cases are in [policies/examples](policies/examples): support agent, trifecta, payments limit, SELECT-only.
 
-The mailbox, filesystem and outbox are **simulated**: nothing is read from or sent to the real world. "Sent" email is appended to `.data/outbox.jsonl`.
+The mailbox, filesystem, database, payments and outbox are **simulated**: nothing is read from or sent to the real world. "Sent" email is appended to `.data/outbox.jsonl` and refunds to `.data/ledger.jsonl`; the database lives in memory.
 
 ## Docs
 

@@ -1,0 +1,22 @@
+# Use case: refunds above a limit need a human, and a session has a hard budget.
+# The amount comes from the tool's spend_arg in gateway.config.yaml.
+version: 1
+
+agents:
+  refund-bot:
+    tools: [payments__create_refund]
+
+rules:
+  - id: large-refund-needs-human
+    description: Refunds over 100 USD need human approval.
+    effect: require_approval
+    match: { tool: payments__create_refund }
+    when:
+      args.amount: { gt: 100 }
+
+  - id: session-refund-budget
+    description: No more than 500 USD of refunds in one session.
+    effect: deny
+    match: { labels_any: [spends_money] }
+    when:
+      session.spend: { gt: 500 }

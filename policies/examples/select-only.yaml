@@ -1,0 +1,23 @@
+# Use case: a reporting agent may run read-only queries on the analytics schema, and never
+# sees customer email addresses in the results.
+version: 1
+
+agents:
+  analyst:
+    tools: [db__query]
+
+rules:
+  - id: analytics-select-only
+    description: Only one SELECT on the analytics schema; no writes, no other schemas.
+    effect: deny
+    match: { tool: db__query }
+    when:
+      args.sql: { not_sql: { select_only: true, schemas: [analytics] } }
+
+  - id: hide-customer-emails
+    description: Customer email addresses are masked in query results.
+    effect: allow_with_redaction
+    match: { tool: db__query }
+    redact:
+      patterns: [email]
+      fields: [customer_email]

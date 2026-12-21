@@ -1,7 +1,9 @@
 import { posix } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { hashCanonical, type CapabilityLabel } from "@aaf/shared";
+import type { RedactSpec } from "./redact.js";
 import { policySchema, type ConditionSpec, type Effect, type PolicySpec } from "./schema.js";
+import type { CompiledSql } from "./sql.js";
 
 export class PolicyError extends Error {
   override readonly name = "PolicyError";
@@ -35,6 +37,8 @@ export interface CompiledCondition {
   notDomainIn?: readonly string[];
   contains?: string | number | boolean;
   notContains?: string | number | boolean;
+  sql?: CompiledSql;
+  notSql?: CompiledSql;
 }
 
 export interface CompiledRule {
@@ -46,6 +50,7 @@ export interface CompiledRule {
   labelsAny: readonly CapabilityLabel[] | undefined;
   labelsAll: readonly CapabilityLabel[] | undefined;
   conditions: CompiledCondition[];
+  redact: RedactSpec | undefined;
 }
 
 export interface CompiledPolicy {
@@ -148,6 +153,8 @@ function compileCondition(
   if (spec.not_domain_in !== undefined) c.notDomainIn = spec.not_domain_in;
   if (spec.contains !== undefined) c.contains = spec.contains;
   if (spec.not_contains !== undefined) c.notContains = spec.not_contains;
+  if (spec.sql !== undefined) c.sql = { schemas: new Set(spec.sql.schemas) };
+  if (spec.not_sql !== undefined) c.notSql = { schemas: new Set(spec.not_sql.schemas) };
   return c;
 }
 
@@ -175,6 +182,7 @@ export function compilePolicy(raw: unknown): CompiledPolicy {
       labelsAny: undefined,
       labelsAll: undefined,
       conditions: [],
+      redact: undefined,
     });
   }
 
@@ -183,12 +191,6 @@ export function compilePolicy(raw: unknown): CompiledPolicy {
     const where = `rules[${i}] (${rule.id})`;
     if (seen.has(rule.id)) issues.push(`${where}: duplicate rule id`);
     seen.add(rule.id);
-    if (rule.effect === "allow_with_redaction") {
-      // Accepting it now would silently allow without redacting. Fail loudly instead.
-      issues.push(
-        `${where}: effect allow_with_redaction is not supported yet (redaction ships later)`,
-      );
-    }
     rules.push({
       id: rule.id,
       description: rule.description,
@@ -200,6 +202,13 @@ export function compilePolicy(raw: unknown): CompiledPolicy {
       conditions: Object.entries(rule.when ?? {}).map(([path, cond]) =>
         compileCondition(path, cond, `${where}.when.${path}`, issues),
       ),
+      redact:
+        rule.redact === undefined
+          ? undefined
+          : {
+              patterns: rule.redact.patterns ?? [],
+              fields: (rule.redact.fields ?? []).map((f) => f.split(".")),
+            },
     });
   });
 

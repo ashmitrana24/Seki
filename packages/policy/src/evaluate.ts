@@ -6,7 +6,9 @@ import type {
   CompiledPolicy,
   CompiledRule,
 } from "./compile.js";
+import type { RedactSpec } from "./redact.js";
 import type { Effect } from "./schema.js";
+import { sqlAllowed } from "./sql.js";
 
 /** Everything a decision may depend on. No clock, no I/O: same input, same decision. */
 export interface EvalInput {
@@ -29,6 +31,9 @@ export interface Decision {
   matched: { id: string; effect: Effect }[];
   policyVersion: string;
   mode: "enforce" | "dry_run";
+  /** Set when any matched rule is `allow_with_redaction`: what to mask in the result if
+   * the call runs (all such rules combined, so the strictest masking applies). */
+  redact?: RedactSpec;
 }
 
 const SEVERITY: Record<Effect, number> = {
@@ -68,8 +73,17 @@ export function evaluate(policy: CompiledPolicy, input: EvalInput): Decision {
       ? r
       : best,
   );
+  const redacting = matched.flatMap((r) => (r.redact ? [r.redact] : []));
   return {
     ...base,
+    ...(redacting.length > 0
+      ? {
+          redact: {
+            patterns: [...new Set(redacting.flatMap((r) => r.patterns))],
+            fields: redacting.flatMap((r) => r.fields),
+          },
+        }
+      : {}),
     effect: winner.effect,
     ruleId: winner.id,
     reason: winner.description ?? `rule ${winner.id} (${winner.effect})`,
@@ -123,6 +137,7 @@ function conditionHolds(c: CompiledCondition, input: EvalInput): boolean {
   const { found, value } = resolve(c, input);
   const { exists, eq, in: inSet, notIn, regex, notRegex, lt, lte, gt, gte } = c;
   const { pathPrefix, notPathPrefix, domainIn, notDomainIn, contains, notContains } = c;
+  const { sql, notSql } = c;
   const checks: boolean[] = [];
 
   if (exists !== undefined) checks.push(found === exists);
@@ -143,6 +158,8 @@ function conditionHolds(c: CompiledCondition, input: EvalInput): boolean {
   if (notContains !== undefined) {
     checks.push(!(Array.isArray(value) && value.includes(notContains)));
   }
+  if (sql) checks.push(forAll(value, (v) => sqlAllowed(sql, v)));
+  if (notSql) checks.push(!forAll(value, (v) => sqlAllowed(notSql, v)));
   return checks.every(Boolean);
 }
 
