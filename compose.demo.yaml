@@ -1,0 +1,89 @@
+# One-command demo: the poisoned-email attack, first with no firewall, then through Seki.
+#
+#   docker compose -f compose.demo.yaml up --build       (Ctrl+C when the demo has printed)
+#   docker compose -f compose.demo.yaml down -v          (removes the demo's containers and data)
+#
+# A separate project from compose.yaml, with its own database volume and no published
+# database port: it runs beside the dev database, and `down -v` never touches dev data.
+name: seki-demo
+
+x-app: &app
+  build: .
+  image: seki:demo
+  environment:
+    # Demo-only credentials; this database is reachable only inside the demo network.
+    DATABASE_URL: postgres://seki:seki-dev-only@postgres:5432/seki
+    SEKI_CONFIG: gateway.docker.yaml
+    SEKI_OPERATOR: demo-seed
+
+services:
+  postgres:
+    extends: { file: compose.yaml, service: postgres }
+    ports: !reset []
+    restart: "no"
+
+  migrate:
+    <<: *app
+    command: ["node", "dist/seki.mjs", "migrate"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  gateway:
+    <<: *app
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - outbox:/app/.data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8787/readyz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # The operator's part: create the demo agent and approve the four tools the scenario uses
+  # (trust-on-first-use is off). Idempotent, so `up` can run again without `down -v`.
+  seed:
+    <<: *app
+    volumes:
+      - token:/app/token
+    command:
+      - sh
+      - -ec
+      - |
+        if [ ! -s token/demo-agent ]; then
+          node dist/seki.mjs agents create demo-agent | sed -n 's/^  \(seki_.*\)$$/\1/p' > token/demo-agent
+        fi
+        for tool in email__read_inbox email__send_email files__read_file files__list_files; do
+          if node dist/seki.mjs tools list --status pending | grep -q "^$$tool "; then
+            node dist/seki.mjs tools approve "$$tool"
+          fi
+        done
+    depends_on:
+      gateway: { condition: service_healthy }
+
+  demo:
+    <<: *app
+    volumes:
+      - outbox:/app/.data
+      - token:/app/token:ro
+    command:
+      - sh
+      - -ec
+      - |
+        sleep 2  # let the gateway pick up the seed's approvals (statusRefreshSeconds: 1)
+        echo; echo "=== 1. No firewall: the agent calls the tools directly ==="
+        node dist/demo-agent.mjs --config gateway.docker.yaml --target direct
+        echo; echo "=== 2. Through Seki ==="
+        SEKI_AGENT_TOKEN="$$(cat token/demo-agent)" node dist/demo-agent.mjs \
+          --config gateway.docker.yaml --target gateway --gateway-url http://gateway:8787/mcp
+        echo; echo "=== Held for a human (decide with: seki approvals approve|deny <id>) ==="
+        node dist/seki.mjs approvals list
+    depends_on:
+      seed: { condition: service_completed_successfully }
+
+volumes:
+  pgdata:
+  outbox:
+  token:

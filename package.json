@@ -30,6 +30,7 @@
     "@testcontainers/postgresql": "12.2.3",
     "@types/node": "24.19.5",
     "@types/pg": "8.23.1",
+    "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "fast-check": "5.0.1",
     "pino-pretty": "13.2.0",

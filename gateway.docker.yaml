@@ -1,0 +1,47 @@
+# Seki: config for the Docker demo (compose.demo.yaml). Same policy, labels and upstreams as
+# gateway.config.yaml, but the upstreams run from the esbuild bundles in /app/dist, and the
+# gateway listens on all interfaces so other containers can reach it as `gateway`.
+server:
+  host: 0.0.0.0
+  port: 8787
+  # A non-empty list replaces the loopback defaults, so they are listed too: the healthcheck
+  # and the port published on the host use them; the demo container uses gateway:8787.
+  allowedHosts: ["gateway:8787", "127.0.0.1:8787", "localhost:8787"]
+
+policy: policies/demo.yaml
+
+registry:
+  trustOnFirstUse: false
+  # The seed container approves the demo tools moments before the demo runs.
+  statusRefreshSeconds: 1
+
+tools:
+  email__read_inbox: { labels: [ingests_untrusted, reads_private] }
+  email__send_email: { labels: [sends_external] }
+  files__read_file: { labels: [reads_private] }
+  files__list_files: { labels: [reads_private] }
+  db__query: { labels: [reads_private] }
+  payments__create_refund: { labels: [spends_money], spend_arg: amount }
+
+upstreams:
+  - name: email
+    command: node
+    args: ["dist/mock-email.mjs"]
+    env:
+      # SIMULATED: "sent" email is appended here. .data is a volume the demo container
+      # shares, so it can tell whether anything reached the attacker.
+      SEKI_OUTBOX_PATH: .data/outbox.jsonl
+
+  - name: files
+    command: node
+    args: ["dist/mock-files.mjs"]
+
+  - name: db
+    command: node
+    args: ["--disable-warning=ExperimentalWarning", "dist/mock-db.mjs"]
+
+  - name: payments
+    command: node
+    args: ["dist/mock-payments.mjs"]
+    env:
+      SEKI_LEDGER_PATH: .data/ledger.jsonl
