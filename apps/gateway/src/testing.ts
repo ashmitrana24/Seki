@@ -24,6 +24,8 @@ export interface TestGatewayOptions {
   agentId?: string;
   /** Extra `server` settings, e.g. a short sessionIdleSeconds. */
   server?: Record<string, unknown>;
+  /** Bearer token required on /metrics. */
+  metricsToken?: string;
   /** `limits` settings. Default: per-agent rate limits high enough for benchmarks. */
   limits?: Record<string, unknown>;
 }
@@ -82,6 +84,7 @@ export async function startTestGateway(options: TestGatewayOptions): Promise<Tes
       store,
       policy: options.policy ?? ALLOW_ALL,
       log: createLogger({ level: "silent" }),
+      metricsToken: options.metricsToken,
     });
     return {
       gateway,

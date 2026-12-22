@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
@@ -36,11 +36,22 @@ export interface HttpDeps {
   policy: CompiledPolicy;
   validator: ArgumentValidator;
   log: Logger;
+  /** When set, GET /metrics requires `Authorization: Bearer <metricsToken>`. */
+  metricsToken?: string | undefined;
 }
 
 export type HttpApp = ReturnType<typeof createHttpApp>;
 
-export function createHttpApp({ config, pool, registry, store, policy, validator, log }: HttpDeps) {
+export function createHttpApp({
+  config,
+  pool,
+  registry,
+  store,
+  policy,
+  validator,
+  log,
+  metricsToken,
+}: HttpDeps) {
   const tracker = new SessionTracker();
   const app = Fastify({
     loggerInstance: log,
@@ -60,13 +71,9 @@ export function createHttpApp({ config, pool, registry, store, policy, validator
   });
 
   // DNS-rebinding protection: a malicious web page could otherwise make a browser on this
-  // machine talk to the local gateway. Only accept known Host headers on /mcp.
+  // machine talk to the local gateway. Only accept known Host headers, on every route.
   let hosts: Set<string> | undefined;
   app.addHook("onRequest", (req, reply, done) => {
-    if (!req.url.startsWith("/mcp")) {
-      done();
-      return;
-    }
     hosts ??= new Set(allowedHosts(config, (app.server.address() as AddressInfo).port));
     if (!hosts.has(req.headers.host ?? "")) {
       log.warn({ host: req.headers.host }, "rejected request with disallowed Host header");
@@ -124,11 +131,23 @@ export function createHttpApp({ config, pool, registry, store, policy, validator
 
   app.get("/healthz", () => ({ status: "ok" }));
 
-  app.get("/metrics", async (_req, reply) =>
-    reply
+  // Metrics name tools, upstreams and agents' activity. With a metrics token configured,
+  // scrapers must present it; without one, only the Host check applies.
+  const metricsTokenHash =
+    metricsToken === undefined ? undefined : createHash("sha256").update(metricsToken).digest();
+  app.get("/metrics", async (req, reply) => {
+    if (metricsTokenHash !== undefined) {
+      const given = createHash("sha256")
+        .update(bearerToken(req.headers.authorization) ?? "")
+        .digest();
+      if (!timingSafeEqual(given, metricsTokenHash)) {
+        return reply.code(401).header("www-authenticate", 'Bearer realm="seki-metrics"').send();
+      }
+    }
+    return reply
       .header("content-type", metrics.registry.contentType)
-      .send(await metrics.registry.metrics()),
-  );
+      .send(await metrics.registry.metrics());
+  });
 
   app.get("/readyz", async (_req, reply) => {
     const database = await ping(store.pool);

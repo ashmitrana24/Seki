@@ -201,3 +201,47 @@ describe("idle sessions", () => {
     }
   });
 });
+
+describe("metrics access", () => {
+  let dir: string;
+  let tg: TestGateway;
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "seki-metrics-"));
+    tg = await startTestGateway({
+      adminDatabaseUrl: inject("adminDatabaseUrl"),
+      outboxPath: join(dir, "outbox.jsonl"),
+      metricsToken: "scrape-secret",
+    });
+  });
+
+  afterAll(async () => {
+    await tg.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("requires the metrics token when one is configured", async () => {
+    const url = `${tg.gateway.url}/metrics`;
+    expect((await fetch(url)).status).toBe(401);
+    expect((await fetch(url, { headers: { authorization: "Bearer wrong" } })).status).toBe(401);
+    const ok = await fetch(url, { headers: { authorization: "Bearer scrape-secret" } });
+    expect(ok.status).toBe(200);
+  });
+
+  it("applies the Host check to every route, not just /mcp", async () => {
+    const { request } = await import("node:http");
+    const status = await new Promise<number>((resolve, reject) => {
+      const req = request(
+        `${tg.gateway.url}/readyz`,
+        { headers: { host: "evil.example:8787" } },
+        (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        },
+      );
+      req.on("error", reject);
+      req.end();
+    });
+    expect(status).toBe(403);
+  });
+});

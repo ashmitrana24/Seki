@@ -13,6 +13,8 @@ export interface GatewayDeps {
   store: Store;
   policy: CompiledPolicy;
   log?: Logger;
+  /** Bearer token required on GET /metrics (from SEKI_METRICS_TOKEN). Optional. */
+  metricsToken?: string | undefined;
 }
 
 export interface Gateway {
@@ -49,6 +51,7 @@ export async function startGateway(config: GatewayConfig, deps: GatewayDeps): Pr
     policy: deps.policy,
     validator: new ArgumentValidator(),
     log,
+    metricsToken: deps.metricsToken,
   });
   log.info({ policyVersion: deps.policy.version, mode: deps.policy.mode }, "policy loaded");
   try {

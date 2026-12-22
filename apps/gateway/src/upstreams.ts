@@ -29,6 +29,36 @@ const TOOL_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
 /** Reconnect backoff: 0.5 s doubling to 30 s, each delay jittered down by up to half. */
 const RETRY_BASE_MS = 500;
 const RETRY_MAX_MS = 30_000;
+/** Longest partial stderr line held back while waiting for its newline. */
+const MAX_STDERR_LINE = 16 * 1024;
+
+/**
+ * Turn raw stderr chunks into masked lines. Masking whole lines, not chunks, catches a
+ * secret split across two chunks. A partial line longer than MAX_STDERR_LINE is emitted
+ * as is, so a process that never prints a newline cannot grow the buffer without bound.
+ */
+export function stderrLines(emit: (line: string) => void) {
+  let pending = "";
+  const flush = (text: string) => {
+    const line = text.trimEnd();
+    if (line !== "") emit(maskSecrets(line).value);
+  };
+  return {
+    write(chunk: string): void {
+      const lines = (pending + chunk).split("\n");
+      pending = lines.pop() ?? "";
+      lines.forEach(flush);
+      if (pending.length > MAX_STDERR_LINE) {
+        flush(pending);
+        pending = "";
+      }
+    },
+    end(): void {
+      flush(pending);
+      pending = "";
+    },
+  };
+}
 
 /** Runs after a reconnected upstream has listed its tools and before it serves calls. Gets
  * that upstream's tools, which `UpstreamPool.listTools` does not include until it is up. */
@@ -70,9 +100,14 @@ class Upstream {
       stderr: "pipe",
     });
     // Upstreams are third-party code and may print credentials; mask them before logging.
+    const stderr = stderrLines((line) => {
+      this.log.warn({ upstream: this.config.name, stderr: line });
+    });
     transport.stderr?.on("data", (chunk: Buffer) => {
-      const stderr = maskSecrets(chunk.toString("utf8").trimEnd()).value;
-      this.log.warn({ upstream: this.config.name, stderr });
+      stderr.write(chunk.toString("utf8"));
+    });
+    transport.stderr?.on("end", () => {
+      stderr.end();
     });
     client.onclose = () => {
       this.lost(client);

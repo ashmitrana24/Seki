@@ -8,9 +8,11 @@ server:
 policy: policies/demo.yaml
 
 registry:
-  # DEV ONLY: auto-approve tools the firewall has never seen. A CHANGED definition of a
-  # known tool always needs `pnpm seki tools approve`, whatever this says.
-  trustOnFirstUse: true
+  # Every new tool waits for `pnpm seki tools approve <tool>` before agents can see or call
+  # it. Setting this to true auto-approves tools the firewall has never seen (local
+  # experiments only: a compromised upstream could then add a tool unreviewed). A CHANGED
+  # definition of a known tool always needs review, whatever this says.
+  trustOnFirstUse: false
 
 # Capability labels (FR3). Policies (Phase 3) refer to these labels. A tool missing here gets
 # every label, i.e. it is treated as high risk until someone labels it.

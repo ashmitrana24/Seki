@@ -19,7 +19,13 @@ const dbPool = createPool(databaseUrl);
 try {
   const config = await loadConfigFile(configPath);
   const policy = loadPolicy(await readFile(config.policy, "utf8"));
-  const gateway = await startGateway(config, { store: createStore(dbPool), policy, log });
+  const metricsToken = process.env["SEKI_METRICS_TOKEN"];
+  const gateway = await startGateway(config, {
+    store: createStore(dbPool),
+    policy,
+    log,
+    metricsToken: metricsToken === "" ? undefined : metricsToken,
+  });
   log.info({ url: `${gateway.url}/mcp`, configPath }, "gateway listening");
 
   const shutdown = (signal: string) => {

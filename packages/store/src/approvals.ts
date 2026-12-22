@@ -1,3 +1,4 @@
+import { maskSecrets } from "@seki/shared";
 import type { Queryable } from "./db.js";
 
 export type ApprovalStatus = "pending" | "approved" | "denied" | "expired" | "consumed";
@@ -113,7 +114,9 @@ export class ApprovalStore {
         req.sessionId,
         req.agentId,
         req.tool,
-        JSON.stringify(req.args),
+        // What a human reviews: masked like the audit log, so a secret pasted into a held
+        // call is not kept in plaintext. The binding hash covers the raw arguments.
+        JSON.stringify(maskSecrets(req.args).value),
         req.bindingHash,
         req.ruleId,
         req.reason,

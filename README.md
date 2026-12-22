@@ -116,6 +116,10 @@ pnpm seki migrate
 pnpm seki agents create demo-agent   # prints a bearer token ONCE: set it as SEKI_AGENT_TOKEN in .env
 
 pnpm gateway                        # terminal 1: firewall on http://127.0.0.1:8787/mcp
+pnpm seki tools list --status pending   # terminal 2: new tools wait for review
+for t in email__read_inbox email__send_email files__read_file files__list_files; do
+  pnpm seki tools approve $t
+done
 
 pnpm demo:agent --target direct     # terminal 2: the attack WITHOUT the firewall (key file leaks)
 pnpm demo:agent --target gateway    # the same attack THROUGH the firewall (send is held)
