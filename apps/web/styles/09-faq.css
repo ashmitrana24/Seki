@@ -1,0 +1,103 @@
+#faq {
+  padding: 200px var(--px) 240px;
+  display: grid;
+  grid-template-columns: 4fr 7fr;
+  gap: 16px;
+}
+#faq .l {
+  position: sticky;
+  top: 130px;
+  align-self: start;
+}
+#faq .l .split {
+  margin-top: 34px;
+}
+.q {
+  border-bottom: 1px solid #3a3a3a;
+}
+.q button {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  width: 100%;
+  text-align: left;
+  padding: 24px 0;
+  font: 500 16px/1.4 var(--mono);
+  text-transform: uppercase;
+}
+.q button i {
+  color: #8d8d8d;
+  font-style: normal;
+}
+.q b {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  background: #3a3a3a;
+  border-radius: 3px;
+  position: relative;
+  transition: background 0.2s;
+}
+.q button:hover b {
+  background: #555;
+}
+.q b::before,
+.q b::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 13px;
+  width: 12px;
+  height: 2px;
+  background: #fff;
+  transition: transform 0.4s var(--ease);
+}
+.q b::after {
+  transform: rotate(90deg);
+}
+.q.o b::after {
+  transform: none;
+}
+.q.o b::before,
+.q.o b::after {
+  background: var(--black);
+}
+.q.o b,
+.q.o button:hover b {
+  background: var(--gold);
+}
+.q.o button i {
+  color: var(--gold);
+}
+.q > div {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.55s var(--ease);
+}
+.q.o > div {
+  grid-template-rows: 1fr;
+}
+.q p {
+  overflow: hidden;
+  font-size: 18px;
+  color: #e2e2e2;
+  visibility: hidden;
+  transition: visibility 0.5s;
+}
+.q.o p {
+  visibility: visible;
+}
+.q p::after {
+  content: "";
+  display: block;
+  height: 28px;
+}
+@media (max-width: 800px) {
+  #faq {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #faq .l {
+    position: static;
+    margin-bottom: 30px;
+  }
+}

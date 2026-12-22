@@ -9,6 +9,7 @@ import type { ArgumentValidator } from "./arguments.js";
 import { SessionTracker } from "./session-state.js";
 import type { GatewayConfig } from "./config.js";
 import type { Logger } from "./logger.js";
+import { Metrics } from "./metrics.js";
 import { createProxyServer } from "./proxy.js";
 import type { ToolRegistry } from "./registry.js";
 import type { UpstreamPool } from "./upstreams.js";
@@ -19,6 +20,11 @@ interface Session {
   transport: StreamableHTTPServerTransport;
   /** The agent that opened the session. Only that agent may use it. */
   agentId: string;
+  /** When the last request started or finished (ms since epoch). */
+  lastSeen: number;
+  /** POST requests (calls) still being handled. A standing GET stream does not count:
+   * this server sends no notifications, so a client that only holds one is idle. */
+  inFlight: number;
 }
 
 export interface HttpDeps {
@@ -70,8 +76,37 @@ export function createHttpApp({ config, pool, registry, store, policy, validator
   });
 
   const sessions = new Map<string, Session>();
+  const metrics = new Metrics({ pool, store, sessionCount: () => sessions.size, log });
+
+  // Idle-session TTL: close sessions nobody has used for a while, so abandoned ones do not
+  // hold tracker state, transports and a maxSessions slot forever. Closing runs the
+  // transport's onclose, which frees everything and records the close.
+  const idleMs = config.server.sessionIdleSeconds * 1000;
+  const sweeper = setInterval(
+    () => {
+      const cutoff = Date.now() - idleMs;
+      for (const [id, s] of sessions) {
+        if (s.inFlight === 0 && s.lastSeen < cutoff) {
+          log.info({ sessionId: id, agentId: s.agentId }, "closing idle session");
+          void s.transport.close();
+        }
+      }
+    },
+    Math.min(idleMs / 2, 60_000),
+  );
+  sweeper.unref();
+  app.addHook("onClose", (_app, done) => {
+    clearInterval(sweeper);
+    done();
+  });
 
   app.get("/healthz", () => ({ status: "ok" }));
+
+  app.get("/metrics", async (_req, reply) =>
+    reply
+      .header("content-type", metrics.registry.contentType)
+      .send(await metrics.registry.metrics()),
+  );
 
   app.get("/readyz", async (_req, reply) => {
     const database = await ping(store.pool);
@@ -149,10 +184,11 @@ export function createHttpApp({ config, pool, registry, store, policy, validator
         // Awaited by the SDK: if the session cannot be persisted, initialize fails.
         onsessioninitialized: async (id) => {
           await store.sessions.create(id, owner, clientInfo);
-          sessions.set(id, { transport, agentId: owner });
+          sessions.set(id, created);
           log.info({ sessionId: id, agentId: owner }, "session opened");
         },
       });
+      const created: Session = { transport, agentId: owner, lastSeen: Date.now(), inFlight: 0 };
       transport.onclose = () => {
         const id = transport.sessionId;
         if (id === undefined || !sessions.delete(id)) return;
@@ -171,16 +207,28 @@ export function createHttpApp({ config, pool, registry, store, policy, validator
         store,
         approvals: config.approvals,
         log,
+        metrics,
         agentId: owner,
         sessionId: () => transport.sessionId,
       });
       await server.connect(transport);
-      session = { transport, agentId: owner };
+      session = created;
     }
 
     // The transport writes the raw response itself (JSON or an SSE stream).
     reply.hijack();
-    await session.transport.handleRequest(req.raw, reply.raw, req.body);
+    session.lastSeen = Date.now();
+    if (req.method !== "POST") {
+      await session.transport.handleRequest(req.raw, reply.raw, req.body);
+      return;
+    }
+    session.inFlight += 1;
+    try {
+      await session.transport.handleRequest(req.raw, reply.raw, req.body);
+    } finally {
+      session.inFlight -= 1;
+      session.lastSeen = Date.now();
+    }
   };
 
   app.post("/mcp", handleMcp);

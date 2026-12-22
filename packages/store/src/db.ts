@@ -16,11 +16,16 @@ export interface PoolOptions {
 }
 
 export function createPool(databaseUrl: string, options: PoolOptions = {}): Pool {
+  const statementTimeout = options.statementTimeoutMs ?? 5_000;
   const pool = new pg.Pool({
     connectionString: databaseUrl,
     max: options.max ?? 10,
     connectionTimeoutMillis: 5_000,
-    statement_timeout: options.statementTimeoutMs ?? 5_000,
+    statement_timeout: statementTimeout,
+    // statement_timeout is enforced by the server, so it cannot fire when the server is
+    // unreachable (network partition). This client-side bound covers that case.
+    query_timeout: statementTimeout + 1_000,
+    keepAlive: true,
     application_name: "aaf",
   });
   // An idle client erroring (e.g. Postgres restarted) must not crash the process. The next

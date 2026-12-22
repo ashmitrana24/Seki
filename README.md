@@ -1,8 +1,8 @@
-# Agent Action Firewall
+# Seki
 
 **Enforce permissions on actions, not prompts.**
 
-A policy-enforcing gateway between MCP-compatible AI agents and their tools. Every tool call passes through it. The gateway authenticates the agent, checks the call against the tool's pinned definition and schema, and evaluates a deterministic policy over the tool, its arguments and the session's history. It then **allows, denies, redacts or holds the call for human approval**. Each decision is written to a hash-chained audit log before the call runs, and recorded sessions can be replayed under a different policy.
+Seki (関, Japanese for "checkpoint") is an agent action firewall: a policy-enforcing gateway between MCP-compatible AI agents and their tools. Every tool call passes through it. The gateway authenticates the agent, checks the call against the tool's pinned definition and schema, and evaluates a deterministic policy over the tool, its arguments and the session's history. It then **allows, denies, redacts or holds the call for human approval**. Each decision is written to a hash-chained audit log before the call runs, and recorded sessions can be replayed under a different policy.
 
 > **Status: active development (backend through Phase 8 of 9).** The features below are implemented, covered by tests and evaluated by a red-team suite that runs in CI. Hardening and a one-command Docker demo come next.
 
@@ -39,7 +39,7 @@ The repository ships a reproducible version of this attack. A poisoned email tel
 ```mermaid
 flowchart LR
     A[Agent<br/>MCP client] -- "streamable HTTP<br/>bearer token" --> G
-    subgraph G[Agent Action Firewall]
+    subgraph G[Seki gateway]
         direction TB
         AU[Authenticate agent<br/>and session] --> RG[Tool registry:<br/>pinned definition approved?]
         RG --> AV[Validate arguments<br/>against schema]
@@ -215,6 +215,7 @@ apps/
   gateway/        MCP proxy: auth, registry, validation, policy, approvals, audit, redaction
   cli/            aaf admin CLI
   demo-agent/     scripted attacker (deterministic, used in CI) and LLM agent
+  web/            Seki website (Next.js), shown with a sample console; not wired to the gateway yet
 packages/
   policy/         pure policy compiler and evaluator, redaction, SQL check (no I/O)
   store/          Postgres stores and migrations (agents, sessions, tools, approvals, audit)
@@ -223,6 +224,7 @@ servers/          simulated upstream MCP servers: mock-email, mock-files, mock-d
 redteam/          red-team scenarios (YAML), defender policy, runner, metrics, report generator
 policies/         demo policy and tested example policies
 docs/             results report and architecture decision records
+brand/            Seki brand kit: logo, icons, colours, type, motion (see brand/BRAND.md)
 ```
 
 **Stack:**

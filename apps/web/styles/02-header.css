@@ -1,0 +1,211 @@
+#top {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  z-index: 20;
+  transform: translateX(-50%);
+  transition: transform 0.6s var(--ease);
+  padding: 14px;
+  border-radius: 11px;
+  color: var(--mid);
+  background:
+    radial-gradient(circle at 1px 1px, #4a4a4a 1px, transparent 1.2px) 0 0/4px
+      4px,
+    #0b0b0b;
+  box-shadow: 0 8px 22px #0003;
+  width: 598px;
+  max-width: calc(100vw - 32px);
+}
+#top.away,
+.away {
+  transform: translate(-50%, -150%) !important;
+}
+#top .in1 {
+  background: var(--black);
+  margin: -2px;
+}
+#nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: relative;
+  height: 42px;
+}
+#nav svg {
+  width: 36px;
+  height: 36px;
+  color: #fff;
+  display: block;
+}
+#nav a {
+  position: relative;
+  z-index: 1;
+  font: 500 15px var(--mono);
+  text-transform: uppercase;
+  text-decoration: none;
+  padding: 9px 13px;
+  transition: color 0.2s;
+}
+#nav a:hover,
+#nav a.on {
+  color: #fff;
+}
+#nav .dot::after {
+  right: 5px;
+  top: 5px;
+}
+#pill {
+  position: absolute;
+  left: 0;
+  top: 3px;
+  height: 36px;
+  border-radius: 5px;
+  background: #3a3a3a;
+  transition:
+    transform 0.5s var(--ease),
+    width 0.5s var(--ease),
+    opacity 0.3s;
+  opacity: 0;
+}
+.tick {
+  overflow: hidden;
+  background: var(--ghost);
+  color: var(--black);
+  border-radius: 3px;
+  font: 400 14px/21px var(--mono);
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+.tick div {
+  display: inline-block;
+  animation: tick 26s linear infinite;
+}
+.tick:hover div {
+  animation-play-state: paused;
+}
+@keyframes tick {
+  to {
+    transform: translateX(-50%);
+  }
+}
+#menu {
+  display: none;
+  margin-left: auto;
+  font: 500 15px var(--mono);
+  padding: 11px 8px;
+  color: #fff;
+}
+@media (max-width: 700px) {
+  #top {
+    left: 8px;
+    top: 8px;
+    transform: none;
+    width: calc(100vw - 16px);
+    max-width: none;
+  }
+  #top.away {
+    transform: translateY(-150%) !important;
+  }
+  #menu {
+    display: block;
+  }
+  #nav {
+    flex-wrap: wrap;
+    height: auto;
+  }
+  #nav a:not(.home) {
+    display: none;
+    width: 100%;
+    padding: 12px 8px;
+  }
+  #nav.open a {
+    display: block;
+  }
+  #pill {
+    display: none;
+  }
+}
+#map {
+  position: fixed;
+  right: 16px;
+  top: 16px;
+  width: 114px;
+  height: 64px;
+  z-index: 9;
+  transition:
+    transform 0.5s var(--ease),
+    opacity 0.3s;
+  opacity: 0.9;
+  pointer-events: none;
+}
+#fab {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 19;
+  display: grid;
+  justify-items: end;
+  font: 400 15px var(--mono);
+  transition: opacity 0.3s;
+}
+#fab span {
+  background: var(--ghost);
+  border-radius: 4px;
+  padding: 3px 9px;
+  position: relative;
+}
+#fab b {
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  background: var(--ghost);
+  border-radius: 7px;
+  margin-top: 4px;
+  font-weight: 400;
+  transition: transform 0.4s var(--ease);
+}
+#fab span::after {
+  content: "";
+  position: absolute;
+  right: 15px;
+  bottom: -5px;
+  width: 28px;
+  height: 6px;
+  background: var(--ghost);
+}
+#fab:hover b {
+  transform: translateY(3px);
+}
+.hush {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+@media (max-width: 920px) {
+  #map {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  #fab span {
+    display: none;
+  }
+  #fab b {
+    width: 48px;
+    height: 48px;
+  }
+}
+#cur {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 30;
+  pointer-events: none;
+  background: #fff;
+  color: var(--black);
+  font: 400 14px var(--mono);
+  padding: 4px 7px;
+  opacity: 0;
+  transition: opacity 0.2s;
+  white-space: nowrap;
+}

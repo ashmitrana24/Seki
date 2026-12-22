@@ -8,7 +8,7 @@ coverage/
 .DS_Store
 # Runtime data written by mock servers (e.g. the simulated email outbox).
 .data/
-# Frontend build and tool output (apps/web lives on the landing-page branch).
+# Frontend build and tool output (apps/web, the Seki site).
 apps/web/.next/
 apps/web/out/
 apps/web/shots/

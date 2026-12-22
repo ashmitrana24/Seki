@@ -22,6 +22,8 @@ export interface TestGatewayOptions {
   approvals?: { holdSeconds?: number; ttlSeconds?: number };
   /** Id of the agent whose token is returned. Default `test-agent`. */
   agentId?: string;
+  /** Extra `server` settings, e.g. a short sessionIdleSeconds. */
+  server?: Record<string, unknown>;
 }
 
 const ALLOW_ALL = compilePolicy({ version: 1, rules: [{ id: "allow-all", effect: "allow" }] });
@@ -58,7 +60,7 @@ export async function startTestGateway(options: TestGatewayOptions): Promise<Tes
     const { token } = await store.agents.create(options.agentId ?? "test-agent", "Test agent");
     const config = parseConfig(
       {
-        server: { port: 0 },
+        server: { port: 0, ...options.server },
         // Only main.ts reads this path; tests pass the compiled policy directly.
         policy: "policies/demo.yaml",
         registry: { trustOnFirstUse: options.trustOnFirstUse ?? true },

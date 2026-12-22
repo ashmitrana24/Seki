@@ -141,6 +141,14 @@ export class ApprovalStore {
     return result.rows.map(toApproval);
   }
 
+  /** Requests still waiting for a human (pending and not past their deadline). */
+  async countPending(): Promise<number> {
+    const result = await this.db.query<{ n: number }>(
+      `SELECT count(*)::int AS n FROM approvals WHERE status = 'pending' AND expires_at > now()`,
+    );
+    return result.rows[0]?.n ?? 0;
+  }
+
   /** A human decides. Only a pending, unexpired request can be decided. */
   async decide(
     id: string,

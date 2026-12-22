@@ -54,6 +54,8 @@ const configSchema = z
          * localhost-only defaults derived from the port. */
         allowedHosts: z.array(z.string()).default([]),
         maxSessions: z.number().int().min(1).default(1000),
+        /** A session with no request for this long is closed and its state freed. */
+        sessionIdleSeconds: z.number().int().min(1).default(1800),
         bodyLimitBytes: z
           .number()
           .int()

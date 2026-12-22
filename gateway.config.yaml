@@ -1,4 +1,4 @@
-# Agent Action Firewall: local development config.
+# Seki: local development config.
 # Upstream servers are spawned over stdio. `node` resolves to the running Node binary,
 # and `--import tsx` runs the TypeScript sources directly (dev only).
 server:

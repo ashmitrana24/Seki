@@ -1,0 +1,17 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+JP:wght@400&display=swap');
+:root {
+  --seki-ink: #0A0A0A;
+  --seki-paper: #FAFAFA;
+  --seki-graphite: #5C5C5C;
+  --seki-ash: #A3A3A3;
+  --seki-line-light: #E6E6E6;
+  --seki-line-dark: #262626;
+  --seki-shu: #F04E23;
+  --seki-font-display: 'Inter Display', 'Inter', system-ui, sans-serif;
+  --seki-font-body: 'Inter', system-ui, sans-serif;
+  --seki-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --seki-font-kanji: 'Noto Sans JP', sans-serif;
+  --seki-radius-sm: 6px;
+  --seki-radius-md: 10px;
+  --seki-radius-icon: 22.5%;
+}
