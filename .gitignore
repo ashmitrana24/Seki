@@ -15,3 +15,7 @@ apps/web/shots/
 apps/web/.taste-skill/
 apps/web/*.tsbuildinfo
 apps/web/next-env.d.ts
+# The operator dashboard (apps/dashboard).
+apps/dashboard/.next/
+apps/dashboard/*.tsbuildinfo
+apps/dashboard/next-env.d.ts
