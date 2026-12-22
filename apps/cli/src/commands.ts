@@ -161,7 +161,26 @@ export async function toolsDecide(
   io.out(
     `${decision === "approved" ? "Approved" : "Rejected"} ${name} @ ${short(record.definitionHash)}.`,
   );
-  io.out("The gateway applies this on the agent's next tools/list.");
+  io.out("The gateway applies this within a few seconds.");
+}
+
+/** Withdraw approval from a tool. Calls to it are denied (tool_rejected) within seconds. */
+export async function toolsRevoke(store: Store, io: Io, name: string, decidedBy: string) {
+  const revoked = await store.transaction(async (tx) => {
+    const records = await tx.tools.revoke(name, decidedBy);
+    for (const r of records) {
+      await tx.audit.append({
+        kind: "admin",
+        action: "tool.revoke",
+        actor: decidedBy,
+        tool: name,
+        definitionHash: r.definitionHash,
+      });
+    }
+    return records;
+  });
+  io.out(`Revoked ${name} @ ${revoked.map((r) => short(r.definitionHash)).join(", ")}.`);
+  io.out("The gateway applies this within a few seconds.");
 }
 
 const APPROVAL_STATUSES = ["pending", "approved", "denied", "expired", "consumed"];

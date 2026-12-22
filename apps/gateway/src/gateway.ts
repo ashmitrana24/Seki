@@ -63,6 +63,15 @@ export async function startGateway(config: GatewayConfig, deps: GatewayDeps): Pr
   const address = http.app.server.address() as AddressInfo;
   const host = address.family === "IPv6" ? `[${address.address}]` : address.address;
 
+  // Operator decisions reach live calls within statusRefreshSeconds. A failed refresh keeps
+  // the last known statuses; with the database down, calls are denied by the audit step.
+  const statusTimer = setInterval(() => {
+    registry.refreshStatuses().catch((err: unknown) => {
+      log.warn({ err }, "tool status refresh failed");
+    });
+  }, config.registry.statusRefreshSeconds * 1000);
+  statusTimer.unref();
+
   let closing: Promise<void> | undefined;
   return {
     url: `http://${host}:${address.port}`,
@@ -70,6 +79,7 @@ export async function startGateway(config: GatewayConfig, deps: GatewayDeps): Pr
     registry,
     close: () =>
       (closing ??= (async () => {
+        clearInterval(statusTimer);
         await http.closeSessions();
         await http.app.close();
         await pool.close();

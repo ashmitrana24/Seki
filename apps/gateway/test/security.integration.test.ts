@@ -358,3 +358,39 @@ describe("per-agent limits", () => {
     }
   });
 });
+
+describe("revoking an approved tool", () => {
+  let dir: string;
+  let tg: TestGateway;
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "seki-revoke-"));
+    tg = await startTestGateway({
+      adminDatabaseUrl: inject("adminDatabaseUrl"),
+      outboxPath: join(dir, "outbox.jsonl"),
+      statusRefreshSeconds: 0.2,
+    });
+  });
+
+  afterAll(async () => {
+    await tg.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("blocks the tool within the refresh interval, without a new tools/list", async () => {
+    const client = await connect(tg.url, tg.token);
+    try {
+      const list = () =>
+        client.callTool({
+          name: "files__list_files",
+          arguments: { dir: "." },
+        }) as Promise<CallToolResult>;
+      expect(denialCode(await list())).toBeUndefined();
+      await tg.store.tools.revoke("files__list_files", "test-operator");
+      await new Promise((r) => setTimeout(r, 1_000));
+      expect(denialCode(await list())).toBe("tool_rejected");
+    } finally {
+      await client.close();
+    }
+  });
+});

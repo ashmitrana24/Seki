@@ -13,6 +13,8 @@ export interface TestGatewayOptions {
   /** Where the mock email server appends "sent" mail. */
   outboxPath: string;
   trustOnFirstUse?: boolean;
+  /** Default 5 s; tests of operator decisions use a short interval. */
+  statusRefreshSeconds?: number;
   tools?: GatewayConfig["tools"];
   /** Extra upstreams (raw config objects), e.g. test fixture servers. */
   extraUpstreams?: unknown[];
@@ -67,7 +69,12 @@ export async function startTestGateway(options: TestGatewayOptions): Promise<Tes
         server: { port: 0, ...options.server },
         // Only main.ts reads this path; tests pass the compiled policy directly.
         policy: "policies/demo.yaml",
-        registry: { trustOnFirstUse: options.trustOnFirstUse ?? true },
+        registry: {
+          trustOnFirstUse: options.trustOnFirstUse ?? true,
+          ...(options.statusRefreshSeconds === undefined
+            ? {}
+            : { statusRefreshSeconds: options.statusRefreshSeconds }),
+        },
         approvals: { holdSeconds: 0.5, ttlSeconds: 60, ...options.approvals },
         limits: {
           ratePerSecond: 10_000,

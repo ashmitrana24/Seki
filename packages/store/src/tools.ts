@@ -118,6 +118,34 @@ export class ToolStore {
     }
     return toRecord(row);
   }
+
+  /**
+   * Withdraw approval from a tool: every approved definition of it becomes rejected. The
+   * tool stays blocked until a new definition is reviewed and approved.
+   */
+  async revoke(toolName: string, decidedBy: string): Promise<ToolDefinitionRecord[]> {
+    const result = await this.db.query<Row>(
+      `UPDATE tool_definitions
+          SET status = 'rejected', decided_at = now(), decided_by = $2
+        WHERE tool_name = $1 AND status = 'approved'
+        RETURNING ${COLUMNS}`,
+      [toolName, decidedBy],
+    );
+    if (result.rows.length === 0) {
+      throw new ToolStoreError(`tool '${toolName}' has no approved definition`);
+    }
+    return result.rows.map(toRecord);
+  }
+
+  /** Current status of each recorded definition of these tools, keyed `name@hash`. */
+  async statuses(toolNames: readonly string[]): Promise<Map<string, ToolStatus>> {
+    const result = await this.db.query<{ key: string; status: ToolStatus }>(
+      `SELECT tool_name || '@' || definition_hash AS key, status
+         FROM tool_definitions WHERE tool_name = ANY($1)`,
+      [toolNames],
+    );
+    return new Map(result.rows.map((r) => [r.key, r.status]));
+  }
 }
 
 function toRecord(row: Row): ToolDefinitionRecord {

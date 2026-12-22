@@ -87,6 +87,8 @@ const configSchema = z
         /** DEV ONLY. Auto-approve tools the firewall has never seen. A changed definition of
          * a known tool always needs review, whatever this says. */
         trustOnFirstUse: z.boolean().default(false),
+        /** How often review decisions (approve, reject, revoke) are re-read from the DB. */
+        statusRefreshSeconds: z.number().min(0.1).max(300).default(5),
       })
       .strict()
       .prefault({}),

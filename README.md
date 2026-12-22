@@ -188,6 +188,7 @@ pnpm seki agents create <id> | list | token <id> | revoke <id>
 pnpm seki tools list [--status pending]
 pnpm seki tools show <tool>                          # full definitions, with injection-heuristic flags
 pnpm seki tools approve|reject <tool> [--hash <prefix>]
+pnpm seki tools revoke <tool>                        # withdraw approval; calls denied within seconds
 
 # Human approvals
 pnpm seki approvals list | show <id>
@@ -258,6 +259,7 @@ These are deliberate, documented trade-offs, not oversights:
 - **SQL checks rely on a parser.** A parser differential could let a crafted query through. Use a read-only database credential upstream as well.
 - **Redaction is output-side and best effort.** Pattern masking catches emails and known credential formats, and field masking catches named fields. A query that renames and rewrites a column evades both, so restrict what queries may touch.
 - **Single instance.** Session state lives in the gateway process, and audit appends are serialised. Running several gateways against one database is not supported yet.
+- **Agent state resets on restart.** Agent-wide taint (a 30-minute window), spend and call counters live in memory, so restarting the gateway clears them.
 
 ## Roadmap
 

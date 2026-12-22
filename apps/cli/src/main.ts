@@ -18,6 +18,7 @@ import {
   sessionsList,
   sessionsRevoke,
   toolsDecide,
+  toolsRevoke,
   toolsList,
   toolsShow,
   type Io,
@@ -102,6 +103,11 @@ for (const [verb, decision] of [
       withStore((s) => toolsDecide(s, io, decision, name, opts.hash, operator())),
     );
 }
+
+tools
+  .command("revoke <name>")
+  .description("withdraw approval from a tool; its calls are denied until a re-review")
+  .action((name: string) => withStore((s) => toolsRevoke(s, io, name, operator())));
 
 const approvals = program.command("approvals").description("decide calls held for a human");
 approvals

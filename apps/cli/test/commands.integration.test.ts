@@ -15,6 +15,7 @@ import {
   sessionsList,
   sessionsRevoke,
   toolsDecide,
+  toolsRevoke,
   toolsList,
   type Io,
 } from "../src/commands.js";
@@ -95,6 +96,20 @@ describe("seki tools approve", () => {
   it("validates --status", async () => {
     await expect(toolsList(store, io, "maybe")).rejects.toThrow(/--status/);
   });
+
+  it("revokes an approved tool, audits it, and refuses when nothing is approved", async () => {
+    const output = await run(() => toolsRevoke(store, io, "email__send_email", "alice"));
+    expect(output).toContain("Revoked email__send_email @ aaaaaaaaaaaa");
+    const statuses = await store.tools.statuses(["email__send_email"]);
+    expect(statuses.get(`email__send_email@${"a".repeat(64)}`)).toBe("rejected");
+    const { rows } = await db.pool.query<{ action: string }>(
+      "SELECT body::jsonb->>'action' AS action FROM audit_events ORDER BY seq DESC LIMIT 1",
+    );
+    expect(rows[0]?.action).toBe("tool.revoke");
+    await expect(toolsRevoke(store, io, "email__send_email", "alice")).rejects.toThrow(
+      /no approved definition/,
+    );
+  });
 });
 
 describe("seki approvals", () => {
@@ -174,17 +189,18 @@ describe("seki audit", () => {
         "agent.revoke:alice",
         "tool.approve:alice",
         "tool.reject:alice",
+        "tool.revoke:alice",
         "denied:alice",
         "session.revoke:alice",
       ]),
     );
     // Failed actions leave nothing behind.
-    expect(actions).toHaveLength(6);
+    expect(actions).toHaveLength(7);
   });
 
   it("verify prints the head hash", async () => {
     const out = await run(() => auditVerify(store, io));
-    expect(out).toContain("Audit chain intact: 6 events.");
+    expect(out).toContain("Audit chain intact: 7 events.");
   });
 
   it("export can be verified offline", async () => {
