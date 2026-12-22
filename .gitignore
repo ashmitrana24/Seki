@@ -19,3 +19,5 @@ apps/web/next-env.d.ts
 apps/dashboard/.next/
 apps/dashboard/*.tsbuildinfo
 apps/dashboard/next-env.d.ts
+# Launch film workspace (HyperFrames projects, renders, sound pass, video brand.md/MOTION.md). Local only.
+video/
