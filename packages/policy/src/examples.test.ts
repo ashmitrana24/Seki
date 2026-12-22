@@ -29,11 +29,11 @@ describe("example policies", () => {
 
   it("trifecta: external send denied only once private AND untrusted data were seen", async () => {
     const p = await load("trifecta.yaml");
-    const send = (session: Record<string, unknown>) =>
-      evaluate(
-        p,
-        call("assistant", "email__send_email", ["sends_external"], { to: "x@evil.test" }, session),
-      ).effect;
+    const send = (agentState: Record<string, unknown>) =>
+      evaluate(p, {
+        ...call("assistant", "email__send_email", ["sends_external"], { to: "x@evil.test" }),
+        agentState,
+      }).effect;
     expect(send({ private_data_seen: true, untrusted_content_seen: false })).toBe("allow");
     expect(send({ private_data_seen: true, untrusted_content_seen: true })).toBe("deny");
   });

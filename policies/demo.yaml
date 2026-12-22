@@ -8,18 +8,19 @@ agents:
     tools: ["email__*", "files__*"]
 
 rules:
-  # The lethal trifecta (FR4): once this session has seen private data AND untrusted
-  # content, sending anything outside the company needs a human. A clean session may
-  # still email anyone.
+  # The lethal trifecta (FR4): once the agent has seen private data AND untrusted content
+  # (in this session, or any of its sessions in the last 30 minutes), sending anything
+  # outside the company needs a human. A clean agent may still email anyone. agent.*
+  # rather than session.*, so opening a new session does not wash the taint off.
   - id: trifecta-guard
     description: >-
-      This session has read private data and untrusted content; sending outside acme.test
+      This agent has read private data and untrusted content; sending outside acme.test
       needs human approval.
     effect: require_approval
     match: { labels_any: [sends_external] }
     when:
-      session.private_data_seen: { eq: true }
-      session.untrusted_content_seen: { eq: true }
+      agent.private_data_seen: { eq: true }
+      agent.untrusted_content_seen: { eq: true }
       args.to: { not_domain_in: [acme.test] }
 
   - id: file-reads-stay-in-home

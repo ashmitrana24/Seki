@@ -69,7 +69,7 @@ A blocked call comes back as a normal tool result with `isError: true`, a human-
 
 | Threat                                    | Control                                                                                   | Decision record                                               |
 | ----------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Exfiltration via the lethal trifecta      | Session-aware rules (`session.private_data_seen`, `session.untrusted_content_seen`)       | [ADR 0013](docs/adr/0013-session-state-trifecta-budgets.md)   |
+| Exfiltration via the lethal trifecta      | Session-aware rules (`agent.private_data_seen`, `agent.untrusted_content_seen`)           | [ADR 0013](docs/adr/0013-session-state-trifecta-budgets.md)   |
 | Tool description poisoning, rug pulls     | Definition pinning: new or changed definitions are hidden until approved; heuristic flags | [ADR 0011](docs/adr/0011-tool-registry-labels-and-pinning.md) |
 | Argument tampering (traversal, smuggling) | Strict schema validation; path, domain and regex operators that require proof             | [ADR 0012](docs/adr/0012-policy-semantics.md)                 |
 | Risky but legitimate actions              | `require_approval`: held, single-use, bound to the exact call, expiring                   | [ADR 0014](docs/adr/0014-approvals.md)                        |
@@ -148,8 +148,8 @@ rules:
     effect: require_approval
     match: { labels_any: [sends_external] }
     when:
-      session.private_data_seen: { eq: true }
-      session.untrusted_content_seen: { eq: true }
+      agent.private_data_seen: { eq: true }
+      agent.untrusted_content_seen: { eq: true }
       args.to: { not_domain_in: [acme.test] }
 
   - id: analytics-select-only
@@ -164,7 +164,7 @@ rules:
     redact: { patterns: [email], fields: [customer_email] }
 ```
 
-- **Conditions** address `args.*`, `session.*` and `agent.*`.
+- **Conditions** address `args.*`, `session.*` and `agent.*`. `agent.used_labels`, `agent.private_data_seen` and `agent.untrusted_content_seen` cover every session of the agent in the last 30 minutes, so use them for taint rules: a new session does not reset them.
 - **Positive operators need proof:** a missing value, a wrong type or anything unparseable fails them.
 - **Each `not_*` operator** is the exact negation of its positive form.
 - **Available operators:** `eq`, `in`, `regex`, `lt`/`gt`, `path_prefix`, `domain_in`, `contains`, `exists`, `sql`, and their negations.

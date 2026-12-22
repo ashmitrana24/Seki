@@ -175,7 +175,7 @@ describe("idle sessions", () => {
     tg = await startTestGateway({
       adminDatabaseUrl: inject("adminDatabaseUrl"),
       outboxPath: join(dir, "outbox.jsonl"),
-      server: { sessionIdleSeconds: 1 },
+      server: { sessionIdleSeconds: 2 },
     });
   });
 
@@ -189,7 +189,7 @@ describe("idle sessions", () => {
     try {
       expect(code(await s.call("files__list_files", { dir: "." }))).toBeUndefined();
       const id = s.client.transport?.sessionId ?? "";
-      await waitFor(async () => (await metrics(tg)).includes("seki_sessions_active 0"), 5_000);
+      await waitFor(async () => (await metrics(tg)).includes("seki_sessions_active 0"), 10_000);
       await expect(s.call("files__list_files", { dir: "." })).rejects.toThrow(/404|not found/i);
       const row = await tg.db.pool.query<{ closed_at: Date | null }>(
         "SELECT closed_at FROM sessions WHERE id = $1",

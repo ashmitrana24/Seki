@@ -1,6 +1,9 @@
 import type { CapabilityLabel } from "@seki/shared";
 
 const WINDOW_MS = 60_000;
+/** How long a label stays on the agent after one of its sessions used it. Opening a new
+ * session must not wash off taint: the model's context carries over, so taint does too. */
+export const AGENT_TAINT_WINDOW_MS = 30 * 60_000;
 
 interface Counters {
   /** Calls let through (allowed, or forwarded in dry-run). */
@@ -14,6 +17,11 @@ interface Counters {
 interface SessionCounters extends Counters {
   agentId: string;
   usedLabels: Set<CapabilityLabel>;
+}
+
+interface AgentCounters extends Counters {
+  /** When each label was last let through, in any of the agent's sessions. */
+  labelSeen: Map<CapabilityLabel, number>;
 }
 
 export interface CallFacts {
@@ -42,7 +50,7 @@ const newCounters = (): Counters => ({ callCount: 0, spend: 0, attempts: [] });
  */
 export class SessionTracker {
   private readonly sessions = new Map<string, SessionCounters>();
-  private readonly agents = new Map<string, Counters>();
+  private readonly agents = new Map<string, AgentCounters>();
 
   /** What the policy sees for this call. Counters INCLUDE this call (projected), so
    * `call_count gt 50` denies exactly the 51st call. */
@@ -50,6 +58,11 @@ export class SessionTracker {
     const s = this.session(call);
     const a = this.agent(call.agentId);
     const labels = [...s.usedLabels].sort();
+    // The current session's labels always count, so agent.* never sees less than session.*.
+    const agentLabels = new Set(s.usedLabels);
+    for (const [label, at] of a.labelSeen) {
+      if (at > call.now - AGENT_TAINT_WINDOW_MS) agentLabels.add(label);
+    }
     return {
       session: {
         used_labels: labels,
@@ -60,6 +73,9 @@ export class SessionTracker {
         calls_last_minute: recent(s.attempts, call.now) + 1,
       },
       agentState: {
+        used_labels: [...agentLabels].sort(),
+        private_data_seen: agentLabels.has("reads_private"),
+        untrusted_content_seen: agentLabels.has("ingests_untrusted"),
         call_count: a.callCount + 1,
         spend: a.spend + call.spend,
         calls_last_minute: recent(a.attempts, call.now) + 1,
@@ -83,7 +99,14 @@ export class SessionTracker {
         c.spend += call.spend;
       }
     }
-    if (letThrough) for (const l of call.labels) s.usedLabels.add(l);
+    if (letThrough) this.taint(s, a, call);
+  }
+
+  private taint(s: SessionCounters, a: AgentCounters, call: CallFacts): void {
+    for (const l of call.labels) {
+      s.usedLabels.add(l);
+      a.labelSeen.set(l, call.now);
+    }
   }
 
   /**
@@ -97,7 +120,7 @@ export class SessionTracker {
       c.callCount += 1;
       c.spend += call.spend;
     }
-    for (const l of call.labels) s.usedLabels.add(l);
+    this.taint(s, a, call);
   }
 
   /** Forget a closed session. Agent counters persist for the life of the process. */
@@ -114,10 +137,10 @@ export class SessionTracker {
     return s;
   }
 
-  private agent(agentId: string): Counters {
+  private agent(agentId: string): AgentCounters {
     let a = this.agents.get(agentId);
     if (a === undefined) {
-      a = newCounters();
+      a = { ...newCounters(), labelSeen: new Map() };
       this.agents.set(agentId, a);
     }
     return a;
