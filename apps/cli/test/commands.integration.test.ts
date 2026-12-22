@@ -6,6 +6,9 @@ import {
   agentsCreate,
   agentsList,
   agentsRevoke,
+  agentsRevokeToken,
+  agentsToken,
+  agentsTokens,
   approvalsDecide,
   approvalsList,
   approvalsShow,
@@ -53,6 +56,33 @@ describe("seki agents", () => {
     await run(() => agentsRevoke(store, io, "cli-agent", "alice"));
     expect(await run(() => agentsList(store, io))).toMatch(/cli-agent\s+revoked/);
     await expect(agentsRevoke(store, io, "nobody", "alice")).rejects.toThrow(CliError);
+  });
+
+  it("rotates a token: issue a new one, revoke the old one by its prefix", async () => {
+    const created = await run(() => agentsCreate(store, io, "rotor", undefined, "alice"));
+    const oldToken = /seki_[A-Za-z0-9_-]{43}/.exec(created)![0];
+    const issued = await run(() => agentsToken(store, io, "rotor", "alice"));
+    const newToken = /seki_[A-Za-z0-9_-]{43}/.exec(issued)![0];
+    const oldPrefix = oldToken.slice(0, 10);
+
+    const listed = await run(() => agentsTokens(store, io, "rotor"));
+    expect(listed).toContain(oldPrefix);
+    expect(listed).toContain(newToken.slice(0, 10));
+    expect(listed).not.toContain(oldToken);
+
+    expect(await run(() => agentsRevokeToken(store, io, "rotor", oldPrefix, "alice"))).toContain(
+      oldPrefix,
+    );
+    expect(await store.agents.authenticate(oldToken)).toBeNull();
+    expect(await store.agents.authenticate(newToken)).toBe("rotor");
+    expect(await run(() => agentsTokens(store, io, "rotor"))).toMatch(
+      new RegExp(`${oldPrefix}\\s.*revoked`),
+    );
+
+    await expect(agentsRevokeToken(store, io, "rotor", oldPrefix, "alice")).rejects.toThrow(
+      /no active token/,
+    );
+    await expect(agentsTokens(store, io, "nobody")).rejects.toThrow(CliError);
   });
 });
 
@@ -187,6 +217,8 @@ describe("seki audit", () => {
       expect.arrayContaining([
         "agent.create:alice",
         "agent.revoke:alice",
+        "agent.token:alice",
+        "agent.token_revoke:alice",
         "tool.approve:alice",
         "tool.reject:alice",
         "tool.revoke:alice",
@@ -195,12 +227,12 @@ describe("seki audit", () => {
       ]),
     );
     // Failed actions leave nothing behind.
-    expect(actions).toHaveLength(7);
+    expect(actions).toHaveLength(10);
   });
 
   it("verify prints the head hash", async () => {
     const out = await run(() => auditVerify(store, io));
-    expect(out).toContain("Audit chain intact: 7 events.");
+    expect(out).toContain("Audit chain intact: 10 events.");
   });
 
   it("export can be verified offline", async () => {

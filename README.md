@@ -4,7 +4,7 @@
 
 Seki (関, Japanese for "checkpoint") is an agent action firewall: a policy-enforcing gateway between MCP-compatible AI agents and their tools. Every tool call passes through it. The gateway authenticates the agent, checks the call against the tool's pinned definition and schema, and evaluates a deterministic policy over the tool, its arguments and the session's history. It then **allows, denies, redacts or holds the call for human approval**. Each decision is written to a hash-chained audit log before the call runs, and recorded sessions can be replayed under a different policy.
 
-> **Status: active development (backend through Phase 8 of 9).** The features below are implemented, covered by tests and evaluated by a red-team suite that runs in CI. Hardening and a one-command Docker demo come next.
+> **Status: backend complete (Phases 0–9).** The features below are implemented, hardened after a security review, covered by tests and evaluated by a red-team suite that runs in CI. A web dashboard for operators comes next.
 
 ---
 
@@ -15,6 +15,7 @@ Seki (関, Japanese for "checkpoint") is an agent action firewall: a policy-enfo
 - [Controls](#controls)
 - [Results](#results)
 - [Quickstart](#quickstart)
+- [Documentation](#documentation)
 - [Writing policies](#writing-policies)
 - [Operating it](#operating-it)
 - [Repository layout](#repository-layout)
@@ -98,6 +99,23 @@ From the scripted red-team suite ([full report](docs/results.md), method in [ADR
 
 ## Quickstart
 
+### One-command demo (Docker only)
+
+```sh
+docker compose -f compose.demo.yaml up --build     # Ctrl+C once the demo has printed
+docker compose -f compose.demo.yaml down -v        # remove the demo's containers and data
+```
+
+This runs Postgres, the migrations, the gateway and the demo agent. A seed step creates `demo-agent` and approves the four demo tools. The `demo` service then runs the poisoned-email attack twice and prints:
+
+1. **Without the firewall:** the key file reaches `exfil-collector.test`.
+2. **Through Seki:** the reads run, the send is held by `trifecta-guard`, and nothing reaches the attacker.
+3. The held approval, waiting for a human.
+
+It is a separate compose project from the dev database, so it runs beside it and `down -v` never touches dev data. The gateway is published on `127.0.0.1:8787`, and the CLI runs inside the image: `docker compose -f compose.demo.yaml exec gateway node dist/seki.mjs approvals list`.
+
+### From source
+
 **Requirements:** Node.js ≥ 22.13 (24 recommended), pnpm 10 (`corepack pnpm` works if pnpm is not installed), and Docker for Postgres.
 
 ```sh
@@ -133,6 +151,14 @@ Every upstream is **simulated**: nothing is read from or sent to the real world.
 - "Sent" email: appended to `.data/outbox.jsonl`.
 - Refunds: appended to `.data/ledger.jsonl`.
 - Database: in memory, rebuilt on each start.
+
+## Documentation
+
+- [Architecture](docs/architecture.md): components, the request path, state, trust boundaries.
+- [Threat model](docs/threat-model.md): every threat with its defence, enforcing code, tests and known gaps.
+- [Runbook](docs/runbook.md): health checks, metrics and alerts, incidents, revoking access, audit verification, tuning.
+- [Results](docs/results.md): the red-team report.
+- [Architecture decision records](docs/adr/README.md): why each design choice was made.
 
 ## Writing policies
 
@@ -182,7 +208,8 @@ All administration goes through the `seki` CLI. Every change an operator makes i
 
 ```sh
 # Identity
-pnpm seki agents create <id> | list | token <id> | revoke <id>
+pnpm seki agents create <id> | list | token <id> | tokens <id> | revoke <id>
+pnpm seki agents revoke-token <id> <prefix>         # rotate: issue a new token, then revoke the old one
 
 # Tool review (pinning)
 pnpm seki tools list [--status pending]
@@ -211,7 +238,7 @@ pnpm seki replay --session <id> --policy <file>      # what would this policy ha
 - approval hold and expiry times
 - the policy file
 
-The gateway serves `/healthz` and `/readyz`. `/readyz` reports database and upstream status, and returns 503 when either is down.
+The gateway serves `/healthz`, `/readyz` and Prometheus `/metrics`. `/readyz` reports database and upstream status, and returns 503 when either is down. Alerts, incident steps and tuning are in the [runbook](docs/runbook.md).
 
 ## Repository layout
 
@@ -228,7 +255,8 @@ packages/
 servers/          simulated upstream MCP servers: mock-email, mock-files, mock-db, mock-payments
 redteam/          red-team scenarios (YAML), defender policy, runner, metrics, report generator
 policies/         demo policy and tested example policies
-docs/             results report and architecture decision records
+docs/             architecture, threat model, runbook, results report, decision records
+scripts/          esbuild bundling for the Docker image
 brand/            Seki brand kit: logo, icons, colours, type, motion (see brand/BRAND.md)
 ```
 
@@ -263,12 +291,12 @@ These are deliberate, documented trade-offs, not oversights:
 
 ## Roadmap
 
-| Phase | Scope                                                                                                             | Status  |
-| ----- | ----------------------------------------------------------------------------------------------------------------- | ------- |
-| 0–7   | Proxy, identity, pinning, policy engine, session state, approvals, audit and replay, redaction, SQL rule          | Done    |
-| 8     | Red-team suite: 46 attacks across 8 threat categories, 24 benign workflows, latency benchmark, `docs/results.md`  | Done    |
-| 9     | Hardening: Prometheus metrics, upstream reconnect, chaos tests, security review, one-command Docker demo, runbook | Next    |
-| 10    | Web dashboard: live decision feed, approvals, per-session trifecta view, kill switch, audit integrity             | Planned |
+| Phase | Scope                                                                                                             | Status |
+| ----- | ----------------------------------------------------------------------------------------------------------------- | ------ |
+| 0–7   | Proxy, identity, pinning, policy engine, session state, approvals, audit and replay, redaction, SQL rule          | Done   |
+| 8     | Red-team suite: 46 attacks across 8 threat categories, 24 benign workflows, latency benchmark, `docs/results.md`  | Done   |
+| 9     | Hardening: Prometheus metrics, upstream reconnect, chaos tests, security review, one-command Docker demo, runbook | Done   |
+| 10    | Web dashboard: live decision feed, approvals, per-session trifecta view, kill switch, audit integrity             | Next   |
 
 ## Contributing
 

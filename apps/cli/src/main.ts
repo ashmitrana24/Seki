@@ -10,7 +10,9 @@ import {
   approvalsShow,
   agentsList,
   agentsRevoke,
+  agentsRevokeToken,
   agentsToken,
+  agentsTokens,
   auditExport,
   auditVerify,
   CliError,
@@ -72,6 +74,16 @@ agents
   .command("token <id>")
   .description("issue an additional token (for rotation)")
   .action((id: string) => withStore((s) => agentsToken(s, io, id, operator())));
+agents
+  .command("tokens <id>")
+  .description("list an agent's tokens by prefix, with their state")
+  .action((id: string) => withStore((s) => agentsTokens(s, io, id)));
+agents
+  .command("revoke-token <id> <prefix>")
+  .description("revoke one token, named by the prefix `agents tokens` shows")
+  .action((id: string, prefix: string) =>
+    withStore((s) => agentsRevokeToken(s, io, id, prefix, operator())),
+  );
 agents
   .command("list")
   .description("list agents")

@@ -19,6 +19,15 @@ export interface IssuedToken {
   tokenPrefix: string;
 }
 
+/** A token as operators see it: never the secret, only its first characters. */
+export interface TokenInfo {
+  tokenPrefix: string;
+  createdAt: Date;
+  revokedAt: Date | null;
+}
+
+export type RevokeTokenResult = "revoked" | "not_found" | "ambiguous";
+
 export class AgentStoreError extends Error {
   override readonly name = "AgentStoreError";
 }
@@ -58,7 +67,7 @@ export class AgentStore {
     return token;
   }
 
-  /** Issue an additional token (rotation: issue new, then revoke old). */
+  /** Issue an additional token (rotation: issue new, then `revokeToken` the old one). */
   async issueToken(agentId: string): Promise<IssuedToken> {
     const agent = await this.get(agentId);
     if (agent === null) throw new AgentStoreError(`agent '${agentId}' not found`);
@@ -106,6 +115,47 @@ export class AgentStore {
       "SELECT id, display_name, created_at, revoked_at FROM agents ORDER BY id",
     );
     return result.rows.map(toAgent);
+  }
+
+  /** An agent's tokens, oldest first. */
+  async listTokens(agentId: string): Promise<TokenInfo[]> {
+    const result = await this.db.query<{
+      token_prefix: string;
+      created_at: Date;
+      revoked_at: Date | null;
+    }>(
+      `SELECT token_prefix, created_at, revoked_at FROM agent_tokens
+        WHERE agent_id = $1 ORDER BY created_at, token_hash`,
+      [agentId],
+    );
+    return result.rows.map((r) => ({
+      tokenPrefix: r.token_prefix,
+      createdAt: r.created_at,
+      revokedAt: r.revoked_at,
+    }));
+  }
+
+  /**
+   * Revoke one active token of an agent, named by its prefix; it stops working on its next
+   * request. Prefixes are not unique, so if several active tokens share it, nothing is
+   * revoked ("ambiguous"): rotate by revoking the whole agent instead.
+   */
+  async revokeToken(agentId: string, tokenPrefix: string): Promise<RevokeTokenResult> {
+    const result = await this.db.query<{ matched: number }>(
+      `WITH matches AS (
+         SELECT token_hash FROM agent_tokens
+          WHERE agent_id = $1 AND token_prefix = $2 AND revoked_at IS NULL
+          FOR UPDATE
+       ), revoked AS (
+         UPDATE agent_tokens SET revoked_at = now()
+          WHERE token_hash IN (SELECT token_hash FROM matches)
+            AND (SELECT count(*) FROM matches) = 1
+       )
+       SELECT count(*)::int AS matched FROM matches`,
+      [agentId, tokenPrefix],
+    );
+    const matched = result.rows[0]?.matched ?? 0;
+    return matched === 0 ? "not_found" : matched === 1 ? "revoked" : "ambiguous";
   }
 
   /** True if the agent exists and is not revoked (re-checked before running an approved call). */

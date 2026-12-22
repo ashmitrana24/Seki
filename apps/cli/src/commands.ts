@@ -61,6 +61,44 @@ export async function agentsToken(store: Store, io: Io, id: string, actor: strin
   io.out(`  ${issued.token}`);
 }
 
+export async function agentsTokens(store: Store, io: Io, id: string) {
+  if ((await store.agents.get(id)) === null) throw new CliError(`agent '${id}' not found`);
+  for (const t of await store.agents.listTokens(id)) {
+    const state = t.revokedAt === null ? "active" : `revoked ${t.revokedAt.toISOString()}`;
+    io.out(`${t.tokenPrefix.padEnd(16)} created ${t.createdAt.toISOString()}  ${state}`);
+  }
+}
+
+export async function agentsRevokeToken(
+  store: Store,
+  io: Io,
+  id: string,
+  prefix: string,
+  actor: string,
+) {
+  await store.transaction(async (tx) => {
+    const result = await tx.agents.revokeToken(id, prefix);
+    if (result === "not_found") {
+      throw new CliError(
+        `no active token of '${id}' starts with '${prefix}' (see: seki agents tokens ${id})`,
+      );
+    }
+    if (result === "ambiguous") {
+      throw new CliError(
+        `several active tokens of '${id}' share the prefix '${prefix}'; revoke the agent instead`,
+      );
+    }
+    await tx.audit.append({
+      kind: "admin",
+      action: "agent.token_revoke",
+      actor,
+      agentId: id,
+      tokenPrefix: prefix,
+    });
+  });
+  io.out(`Revoked token ${prefix} of '${id}'. It stops working on its next request.`);
+}
+
 export async function agentsList(store: Store, io: Io) {
   const agents = await store.agents.list();
   if (agents.length === 0) {
