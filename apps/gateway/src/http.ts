@@ -7,7 +7,7 @@ import type { CompiledPolicy } from "@seki/policy";
 import { ping, type Store } from "@seki/store";
 import { AgentLimiter } from "./agent-limiter.js";
 import type { ArgumentValidator } from "./arguments.js";
-import { SessionTracker } from "./session-state.js";
+import { SessionTracker, type SessionSnapshot } from "./session-state.js";
 import type { GatewayConfig } from "./config.js";
 import type { Logger } from "./logger.js";
 import { Metrics } from "./metrics.js";
@@ -25,6 +25,14 @@ interface Session {
   lastSeen: number;
   /** POST requests (calls) still being handled. A standing GET stream does not count:
    * this server sends no notifications, so a client that only holds one is idle. */
+  inFlight: number;
+}
+
+export interface LiveSession extends SessionSnapshot {
+  id: string;
+  agentId: string;
+  lastSeen: Date;
+  /** Calls being handled right now, approval holds included. */
   inFlight: number;
 }
 
@@ -350,6 +358,15 @@ export function createHttpApp({
   return {
     app,
     sessionCount: () => sessions.size,
+    /** Open sessions with what each has done so far, for the admin API. */
+    liveSessions: (): LiveSession[] =>
+      [...sessions].map(([id, s]) => ({
+        id,
+        agentId: s.agentId,
+        lastSeen: new Date(s.lastSeen),
+        inFlight: s.inFlight,
+        ...tracker.snapshot(id, Date.now()),
+      })),
     sweepIdleSessions,
     closeSessions: async () => {
       await Promise.allSettled([...sessions.values()].map((s) => s.transport.close()));
@@ -363,6 +380,11 @@ export function createHttpApp({
  * (which differs from the configured one when the config says port 0). */
 function allowedHosts(config: GatewayConfig, port: number): string[] {
   if (config.server.allowedHosts.length > 0) return config.server.allowedHosts;
+  return localHosts(port);
+}
+
+/** Localhost Host headers for a port: the default when no allowedHosts are configured. */
+export function localHosts(port: number): string[] {
   return ["localhost", "127.0.0.1", "[::1]"].flatMap((h) => [h, `${h}:${port}`]);
 }
 

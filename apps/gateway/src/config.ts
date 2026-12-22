@@ -121,6 +121,26 @@ const configSchema = z
       })
       .strict()
       .prefault({}),
+    /** Admin API for the dashboard (ADR 0019, 0020). Off unless configured. Its own
+     * listener, so it never shares a port with /mcp. */
+    admin: z
+      .object({
+        host: z.string().default("127.0.0.1"),
+        port: z.number().int().min(0).max(65535).default(8788),
+        /** Origins of the dashboard, e.g. http://localhost:3001. Mutating requests from any
+         * other origin are refused. */
+        allowedOrigins: z
+          .array(
+            z.string().regex(/^https?:\/\/[^/\s]+$/, "must be an origin: scheme://host[:port]"),
+          )
+          .min(1),
+        /** Host headers accepted. Empty means localhost names on the bound port. */
+        allowedHosts: z.array(z.string()).default([]),
+        /** Mark the session cookie Secure. Set it when the dashboard is served over HTTPS. */
+        secureCookie: z.boolean().default(false),
+      })
+      .strict()
+      .optional(),
     /** Policy file (YAML), relative to this config file. */
     policy: z.string().min(1),
     /** Labels per namespaced tool. Unlisted tools get every label (treated as high risk). */

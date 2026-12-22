@@ -15,25 +15,28 @@ flowchart LR
         P --> T[Session tracker<br/>session-state.ts]
         P --> E[Policy evaluator<br/>packages/policy]
         P --> UP[Upstream pool<br/>upstreams.ts]
+        AD[Admin API<br/>admin.ts]
     end
+    Dash[Dashboard] -- "cookie session, SSE" --> AD
     A1 -- "streamable HTTP, bearer token" --> H
     UP -- stdio --> U[Upstream MCP servers]
     Gateway --- DB[(Postgres<br/>packages/store)]
     CLI[seki CLI<br/>apps/cli] --- DB
 ```
 
-| Component                    | Path              | Role                                                                                                                                                                         |
-| ---------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Gateway                      | `apps/gateway`    | The only path from agents to tools. Authenticates, gates, judges, records, holds and forwards each call.                                                                     |
-| Policy package               | `packages/policy` | Compiles YAML policies and evaluates them. Pure: no clock, no I/O. Also result redaction and the SQL check.                                                                  |
-| Store                        | `packages/store`  | Postgres access and migrations: agents, operators, tokens, sessions, tool definitions, approvals, audit events.                                                              |
-| Admin operations             | `packages/admin`  | Operator actions shared by the CLI and the admin API: decide approvals and tools, revoke sessions, agents and tools. Each one runs with its audit record in one transaction. |
-| Shared                       | `packages/shared` | Canonical JSON, SHA-256 hashing, secret masking, capability labels.                                                                                                          |
-| CLI                          | `apps/cli`        | Every operator action: agents, tool review, approvals, sessions, audit, replay. Talks to Postgres directly, not to the gateway.                                              |
-| Upstream servers (simulated) | `servers/*`       | Mock email, files, database and payments servers. The gateway spawns each as a child process over stdio.                                                                     |
-| Demo agent                   | `apps/demo-agent` | A scripted attacker (deterministic, used in CI and the Docker demo) and an LLM agent behind an OpenAI-compatible interface.                                                  |
+| Component                    | Path                        | Role                                                                                                                                                                         |
+| ---------------------------- | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gateway                      | `apps/gateway`              | The only path from agents to tools. Authenticates, gates, judges, records, holds and forwards each call.                                                                     |
+| Admin API                    | `apps/gateway/src/admin.ts` | Optional second listener (default `127.0.0.1:8788`) for the dashboard: operator login, the live audit feed over SSE, and every operator action through `packages/admin`.     |
+| Policy package               | `packages/policy`           | Compiles YAML policies and evaluates them. Pure: no clock, no I/O. Also result redaction and the SQL check.                                                                  |
+| Store                        | `packages/store`            | Postgres access and migrations: agents, operators, tokens, sessions, tool definitions, approvals, audit events.                                                              |
+| Admin operations             | `packages/admin`            | Operator actions shared by the CLI and the admin API: decide approvals and tools, revoke sessions, agents and tools. Each one runs with its audit record in one transaction. |
+| Shared                       | `packages/shared`           | Canonical JSON, SHA-256 hashing, secret masking, capability labels.                                                                                                          |
+| CLI                          | `apps/cli`                  | Every operator action: agents, tool review, approvals, sessions, audit, replay. Talks to Postgres directly, not to the gateway.                                              |
+| Upstream servers (simulated) | `servers/*`                 | Mock email, files, database and payments servers. The gateway spawns each as a child process over stdio.                                                                     |
+| Demo agent                   | `apps/demo-agent`           | A scripted attacker (deterministic, used in CI and the Docker demo) and an LLM agent behind an OpenAI-compatible interface.                                                  |
 
-The gateway and the CLI share nothing but the database. Operator decisions reach a running gateway through Postgres: approvals are polled while a call is held, and review statuses (approve, reject, revoke) are re-read every `registry.statusRefreshSeconds`.
+The gateway and the CLI share nothing but the database. The admin API runs inside the gateway process because the live session view reads the in-memory session tracker (ADR 0020). Operator decisions reach a running gateway through Postgres: approvals are polled while a call is held, and review statuses (approve, reject, revoke) are re-read every `registry.statusRefreshSeconds`.
 
 ## Request path
 

@@ -96,6 +96,9 @@ importers:
       '@prometheus-io/client':
         specifier: 0.16.1
         version: 0.16.1
+      '@seki/admin':
+        specifier: workspace:*
+        version: link:../../packages/admin
       '@seki/policy':
         specifier: workspace:*
         version: link:../../packages/policy

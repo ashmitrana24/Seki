@@ -3,6 +3,7 @@ import pg from "pg";
 import { runner } from "node-pg-migrate";
 
 export type Pool = pg.Pool;
+export type PoolClient = pg.PoolClient;
 
 /** A pool or a client inside a transaction: stores run their queries on either. */
 export type Queryable = Pick<Pool, "query">;

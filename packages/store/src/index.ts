@@ -4,6 +4,7 @@ export {
   ping,
   MIGRATIONS_DIR,
   type Pool,
+  type PoolClient,
   type PoolOptions,
   type Queryable,
 } from "./db.js";
@@ -33,6 +34,7 @@ export {
   type ApprovalStatus,
 } from "./approvals.js";
 export {
+  AUDIT_CHANNEL,
   AuditReader,
   AuditWriter,
   GENESIS_HASH,

@@ -14,7 +14,8 @@ const PATTERNS: readonly [string, RegExp][] = [
   ["stripe_key", /\b[sr]k_(live|test)_[A-Za-z0-9_]{8,}\b/g],
   ["aws_access_key", /\bAKIA[0-9A-Z]{16}\b/g],
   ["github_token", /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g],
-  ["seki_token", /\bseki_[A-Za-z0-9_-]{43}\b/g],
+  // Agent tokens (seki_ + 43) and operator tokens (seki_op_ + 43).
+  ["seki_token", /\bseki_(?:op_)?[A-Za-z0-9_-]{43}\b/g],
   ["bearer", /\bBearer\s+[A-Za-z0-9._~+/=-]{16,}/g],
 ];
 

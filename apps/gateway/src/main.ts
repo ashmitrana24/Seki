@@ -27,6 +27,7 @@ try {
     metricsToken: metricsToken === "" ? undefined : metricsToken,
   });
   log.info({ url: `${gateway.url}/mcp`, configPath }, "gateway listening");
+  if (gateway.adminUrl !== undefined) log.info({ url: gateway.adminUrl }, "admin API listening");
 
   const shutdown = (signal: string) => {
     log.info({ signal }, "shutting down");

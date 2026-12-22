@@ -38,6 +38,15 @@ export interface StateView {
   agentState: Record<string, unknown>;
 }
 
+export interface SessionSnapshot {
+  usedLabels: CapabilityLabel[];
+  privateDataSeen: boolean;
+  untrustedContentSeen: boolean;
+  callCount: number;
+  spend: number;
+  callsLastMinute: number;
+}
+
 const newCounters = (): Counters => ({ callCount: 0, spend: 0, attempts: [] });
 
 /**
@@ -121,6 +130,29 @@ export class SessionTracker {
       c.spend += call.spend;
     }
     this.taint(s, a, call);
+  }
+
+  /** A session's state as operators see it: what it has done so far, nothing projected. */
+  snapshot(sessionId: string, now: number): SessionSnapshot {
+    const s = this.sessions.get(sessionId);
+    if (s === undefined) {
+      return {
+        usedLabels: [],
+        privateDataSeen: false,
+        untrustedContentSeen: false,
+        callCount: 0,
+        spend: 0,
+        callsLastMinute: 0,
+      };
+    }
+    return {
+      usedLabels: [...s.usedLabels].sort(),
+      privateDataSeen: s.usedLabels.has("reads_private"),
+      untrustedContentSeen: s.usedLabels.has("ingests_untrusted"),
+      callCount: s.callCount,
+      spend: s.spend,
+      callsLastMinute: recent(s.attempts, now),
+    };
   }
 
   /** Forget a closed session. Agent counters persist for the life of the process. */
