@@ -1,0 +1,3 @@
+/* Letters used by the wallpaper and the stamp */
+export const WORDS =
+  "REFUND $18,400 · DROP TABLE ORDERS · READ TICKETS · EMAIL EVERYONE · HELD · ASK A PERSON · APPROVED · DENIED · LIST FILES · PUSH TO MAIN · ROTATE KEY · WHO SAID YES · CHECKPOINT · ";

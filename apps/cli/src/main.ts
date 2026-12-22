@@ -47,10 +47,7 @@ function operator(): string {
   return process.env["AAF_OPERATOR"] ?? userInfo().username;
 }
 
-const program = new Command()
-  .name("aaf")
-  .description("Agent Action Firewall admin CLI")
-  .showHelpAfterError();
+const program = new Command().name("aaf").description("Seki admin CLI").showHelpAfterError();
 
 program
   .command("migrate")

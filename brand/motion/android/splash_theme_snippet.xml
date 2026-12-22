@@ -1,0 +1,8 @@
+<!-- res/values/themes.xml (needs androidx.core:core-splashscreen, or Android 12+ natively) -->
+<style name="Theme.Seki.Starting" parent="Theme.SplashScreen">
+    <item name="windowSplashScreenBackground">#0A0A0A</item>
+    <item name="windowSplashScreenAnimatedIcon">@drawable/avd_seki_splash</item>
+    <item name="windowSplashScreenAnimationDuration">920</item>
+    <item name="postSplashScreenTheme">@style/Theme.Seki</item>
+</style>
+<!-- Light theme variant: background #FAFAFA and @drawable/avd_seki_splash_light -->

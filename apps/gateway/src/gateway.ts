@@ -31,6 +31,8 @@ export async function startGateway(config: GatewayConfig, deps: GatewayDeps): Pr
   const log = deps.log ?? createLogger();
   const pool = new UpstreamPool(config.upstreams, log);
   const registry = new ToolRegistry(config, deps.store.tools, log);
+  // A reconnected upstream serves calls only once the registry has judged its tool list.
+  pool.onReconnect = (tools) => registry.sync([...pool.listTools(), ...tools]);
   try {
     await pool.start();
     await registry.sync(pool.listTools());

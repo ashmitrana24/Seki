@@ -33,7 +33,7 @@ export function denied(
     content: [
       {
         type: "text",
-        text: `Blocked by Agent Action Firewall: ${reason} (code: ${code}, callId: ${callId})`,
+        text: `Blocked by Seki: ${reason} (code: ${code}, callId: ${callId})`,
       },
     ],
     _meta: { [DENIAL_META_KEY]: { decision: "deny", code, callId, ...details } },

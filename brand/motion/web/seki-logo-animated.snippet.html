@@ -1,0 +1,23 @@
+<!-- Seki animated header logo: paste the style and the svg. Size it with a width on .seki-logo; colour follows currentColor. -->
+<style>
+/* Seki header logo animation. Steps play one after another; nothing overlaps. Total 2.56s. */
+.seki-logo{display:block;width:100%;height:auto;overflow:visible;color:inherit}
+.seki-logo .s{fill:none;stroke:currentColor;stroke-width:4.2;stroke-linecap:round}
+.seki-logo .dot{fill:#F04E23}
+.seki-logo .w{fill:currentColor}
+@media (prefers-reduced-motion:no-preference){
+.seki-logo .s{stroke-dasharray:1;stroke-dashoffset:1;opacity:0}
+.seki-logo .base{animation:seki-logo-draw 0.28s cubic-bezier(0.33,1.0,0.68,1.0) 0.00s forwards}
+.seki-logo .post{animation:seki-logo-draw 0.32s cubic-bezier(0.33,1.0,0.68,1.0) 0.28s forwards}
+.seki-logo .armline{animation:seki-logo-draw 0.32s cubic-bezier(0.33,1.0,0.68,1.0) 0.60s forwards}
+.seki-logo .arm{transform-box:fill-box;transform-origin:0% 50%;transform:rotate(-32.0deg);animation:seki-logo-lower 0.44s cubic-bezier(0.65,0.0,0.35,1.0) 0.92s forwards}
+.seki-logo .dot{opacity:0;transform:translateY(-21.0px);animation:seki-logo-drop 0.48s cubic-bezier(0.33,1.0,0.68,1.0) 1.36s forwards,seki-logo-fade 0.19s cubic-bezier(0.33,0.0,0.67,1.0) 1.36s forwards}
+.seki-logo .l0{animation:seki-logo-rise 0.14s cubic-bezier(0.33,1.0,0.68,1.0) 2.00s both}.seki-logo .l1{animation:seki-logo-rise 0.14s cubic-bezier(0.33,1.0,0.68,1.0) 2.14s both}.seki-logo .l2{animation:seki-logo-rise 0.14s cubic-bezier(0.33,1.0,0.68,1.0) 2.28s both}.seki-logo .l3{animation:seki-logo-rise 0.14s cubic-bezier(0.33,1.0,0.68,1.0) 2.42s both}
+}
+@keyframes seki-logo-draw{0%{stroke-dashoffset:1;opacity:0}1%{opacity:1}100%{stroke-dashoffset:0;opacity:1}}
+@keyframes seki-logo-lower{to{transform:rotate(0deg)}}
+@keyframes seki-logo-drop{to{transform:translateY(0)}}
+@keyframes seki-logo-fade{to{opacity:1}}
+@keyframes seki-logo-rise{from{opacity:0;transform:translateY(5.16px)}to{opacity:1;transform:none}}
+</style>
+<svg class="seki-logo" viewBox="-2.5 -22.00 145.37 59.85" role="img" aria-label="Seki"><path class="s base" pathLength="1" d="M10.25 34.60L2.25 34.60"/><path class="s base" pathLength="1" d="M10.25 34.60L18.25 34.60"/><path class="s post" pathLength="1" d="M10.25 34.60L10.25 4.60"/><g class="arm"><path class="s armline" pathLength="1" d="M10.25 12.60L46.25 12.60"/></g><circle class="dot" cx="34.25" cy="3.60" r="3.6"/><g class="l0"><path class="w" transform="translate(57.710 36.267) scale(0.024275)" d="M494 24C724 24 898 -92 898 -288C898 -440 806 -533 604 -581L434 -621C332 -645 270 -692 270 -772C270 -862 353 -934 483 -934C619 -934 706 -852 708 -740H874C868 -950 703 -1080 483 -1080C257 -1080 100 -952 100 -772C100 -618 202 -518 398 -472L568 -432C662 -410 727 -364 727 -284C727 -190 636 -122 490 -122C342 -122 256 -190 244 -316H76C90 -86 268 24 494 24Z"/></g><g class="l1"><path class="w" transform="translate(57.710 36.267) scale(0.024275)" d="M1523.76 24C1753.76 24 1933.76 -114 1973.76 -316H1803.76C1771.76 -206 1673.76 -130 1523.76 -130C1323.76 -130 1209.76 -272 1201.76 -479H1991.76V-526C1991.76 -854 1805.76 -1080 1511.76 -1080C1231.76 -1080 1033.76 -847 1033.76 -526C1033.76 -208 1213.76 24 1523.76 24ZM1203.76 -625C1221.76 -811 1338.76 -928 1511.76 -928C1685.76 -928 1803.76 -811 1821.76 -625Z"/></g><g class="l2"><path class="w" transform="translate(57.710 36.267) scale(0.024275)" d="M2175.52 0H2345.52V-390L2463.52 -497L2876.52 0H3092.52L2593.52 -604L3058.52 -1056H2838.52L2347.52 -581H2345.52V-1490H2175.52Z"/></g><g class="l3"><path class="w" transform="translate(57.710 36.267) scale(0.024275)" d="M3204.2799999999997 0H3374.2799999999997V-1056H3204.2799999999997ZM3289.2799999999997 -1262C3353.2799999999997 -1262 3405.2799999999997 -1314 3405.2799999999997 -1378C3405.2799999999997 -1442 3353.2799999999997 -1494 3289.2799999999997 -1494C3225.2799999999997 -1494 3173.2799999999997 -1442 3173.2799999999997 -1378C3173.2799999999997 -1314 3225.2799999999997 -1262 3289.2799999999997 -1262Z"/></g></svg>

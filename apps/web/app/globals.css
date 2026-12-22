@@ -1,0 +1,12 @@
+/* Order matters: later files override earlier ones. */
+@import "../styles/00-fonts.css";
+@import "../styles/01-base.css";
+@import "../styles/02-header.css";
+@import "../styles/03-hero.css";
+@import "../styles/04-cost.css";
+@import "../styles/05-features.css";
+@import "../styles/06-console.css";
+@import "../styles/07-catches.css";
+@import "../styles/08-pricing.css";
+@import "../styles/09-faq.css";
+@import "../styles/10-footer.css";

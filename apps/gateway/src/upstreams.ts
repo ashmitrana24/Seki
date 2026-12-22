@@ -5,6 +5,7 @@ import {
   type CallToolResult,
   type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
+import { maskSecrets } from "@aaf/shared";
 import type { UpstreamConfig } from "./config.js";
 import type { Logger } from "./logger.js";
 import { namespacedName } from "./names.js";
@@ -25,35 +26,31 @@ export interface ProxiedTool {
 /** MCP tool names allowed through. Anything else is skipped with a warning. */
 const TOOL_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
 
+/** Reconnect backoff: 0.5 s doubling to 30 s, each delay jittered down by up to half. */
+const RETRY_BASE_MS = 500;
+const RETRY_MAX_MS = 30_000;
+
+/** Runs after a reconnected upstream has listed its tools and before it serves calls. Gets
+ * that upstream's tools, which `UpstreamPool.listTools` does not include until it is up. */
+export type ReconnectHook = (tools: ProxiedTool[]) => Promise<void>;
+
 class Upstream {
   status: UpstreamStatus = "connecting";
   tools: ProxiedTool[] = [];
-  private readonly client = new Client({ name: "aaf-gateway", version: "0.1.0" });
+  private client: Client | undefined;
+  private closed = false;
+  private failures = 0;
+  private retryTimer: NodeJS.Timeout | undefined;
 
   constructor(
     readonly config: UpstreamConfig,
     private readonly log: Logger,
+    private readonly onReconnect: ReconnectHook,
   ) {}
 
+  /** First connection at startup. Throws instead of retrying: the gateway fails closed. */
   async connect(): Promise<void> {
-    const transport = new StdioClientTransport({
-      command: this.config.command,
-      args: this.config.args,
-      env: this.config.env,
-      ...(this.config.cwd === undefined ? {} : { cwd: this.config.cwd }),
-      stderr: "pipe",
-    });
-    transport.stderr?.on("data", (chunk: Buffer) => {
-      this.log.warn({ upstream: this.config.name, stderr: chunk.toString("utf8").trimEnd() });
-    });
-    this.client.onclose = () => {
-      if (this.status !== "down") {
-        this.status = "down";
-        this.log.error({ upstream: this.config.name }, "upstream connection closed");
-      }
-    };
-    await this.client.connect(transport);
-    await this.refreshTools();
+    await this.open();
     this.status = "up";
     this.log.info(
       { upstream: this.config.name, tools: this.tools.map((t) => t.name) },
@@ -61,11 +58,90 @@ class Upstream {
     );
   }
 
+  /** Start a fresh client and child process and read its tools. Leaves `status` alone. */
+  private async open(): Promise<void> {
+    const client = new Client({ name: "aaf-gateway", version: "0.1.0" });
+    this.client = client;
+    const transport = new StdioClientTransport({
+      command: this.config.command,
+      args: this.config.args,
+      env: this.config.env,
+      ...(this.config.cwd === undefined ? {} : { cwd: this.config.cwd }),
+      stderr: "pipe",
+    });
+    // Upstreams are third-party code and may print credentials; mask them before logging.
+    transport.stderr?.on("data", (chunk: Buffer) => {
+      const stderr = maskSecrets(chunk.toString("utf8").trimEnd()).value;
+      this.log.warn({ upstream: this.config.name, stderr });
+    });
+    client.onclose = () => {
+      this.lost(client);
+    };
+    await client.connect(transport);
+    await this.refreshTools();
+  }
+
+  /** The connection closed (crash, broken pipe, or `fail`). Stop serving and retry. */
+  private lost(client: Client): void {
+    if (client !== this.client || this.closed) return;
+    if (this.status === "up") {
+      this.log.error({ upstream: this.config.name }, "upstream connection closed");
+    }
+    this.status = "down";
+    this.scheduleReconnect();
+  }
+
+  private scheduleReconnect(): void {
+    if (this.retryTimer !== undefined || this.closed) return;
+    const ceiling = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** this.failures);
+    const delay = ceiling * (0.5 + Math.random() / 2);
+    this.failures += 1;
+    this.retryTimer = setTimeout(() => void this.reconnect(), delay);
+    this.retryTimer.unref();
+  }
+
+  /**
+   * One reconnect attempt. The upstream serves calls again only after the hook (registry
+   * sync) has seen its current tool list, so a server that comes back with changed
+   * definitions is caught before any call reaches it. Any failure retries later.
+   */
+  private async reconnect(): Promise<void> {
+    this.retryTimer = undefined;
+    if (this.closed) return;
+    try {
+      await this.open();
+      await this.onReconnect(this.tools);
+      // close() may have run during the awaits above; it already closed this client.
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+      if (this.closed) return;
+      this.status = "up";
+      this.failures = 0;
+      this.log.info(
+        { upstream: this.config.name, tools: this.tools.map((t) => t.name) },
+        "upstream reconnected",
+      );
+    } catch (err) {
+      this.log.warn(
+        { upstream: this.config.name, err, attempt: this.failures },
+        "upstream reconnect failed",
+      );
+      await this.fail();
+    }
+  }
+
+  /** Drop the current connection and retry with backoff. */
+  async fail(): Promise<void> {
+    this.status = "down";
+    const client = this.client;
+    await client?.close().catch(() => undefined);
+    this.scheduleReconnect();
+  }
+
   async refreshTools(): Promise<void> {
     const tools: Tool[] = [];
     let cursor: string | undefined;
     do {
-      const page = await this.client.listTools(cursor === undefined ? {} : { cursor });
+      const page = await this.connected().listTools(cursor === undefined ? {} : { cursor });
       tools.push(...page.tools);
       cursor = page.nextCursor;
     } while (cursor !== undefined);
@@ -90,13 +166,18 @@ class Upstream {
     });
   }
 
+  private connected(): Client {
+    if (this.client === undefined) throw new UpstreamUnavailableError(this.config.name);
+    return this.client;
+  }
+
   /**
    * Forward a call verbatim. Uses the raw request instead of `client.callTool` so the
    * gateway does not add client-side output validation: the agent should see exactly what
    * the upstream returned. Upstream `McpError`s propagate unchanged.
    */
   async call(tool: string, args: Record<string, unknown> | undefined): Promise<CallToolResult> {
-    return this.client.request(
+    return this.connected().request(
       {
         method: "tools/call",
         params: { name: tool, ...(args === undefined ? {} : { arguments: args }) },
@@ -106,20 +187,26 @@ class Upstream {
   }
 
   async close(): Promise<void> {
+    this.closed = true;
     this.status = "down";
-    await this.client.close();
+    clearTimeout(this.retryTimer);
+    await this.client?.close();
   }
 }
 
 /** Owns one MCP client per configured upstream and the merged, namespaced tool list. */
 export class UpstreamPool {
   private readonly upstreams = new Map<string, Upstream>();
+  /** Set by the gateway: re-sync the registry when an upstream comes back. */
+  onReconnect: ReconnectHook = () => Promise.resolve();
 
   constructor(
     configs: readonly UpstreamConfig[],
     private readonly log: Logger,
   ) {
-    for (const c of configs) this.upstreams.set(c.name, new Upstream(c, log));
+    for (const c of configs) {
+      this.upstreams.set(c.name, new Upstream(c, log, (tools) => this.onReconnect(tools)));
+    }
   }
 
   /** Connect to every upstream. Fails if any upstream cannot start (fail closed). */
@@ -130,7 +217,7 @@ export class UpstreamPool {
   /**
    * Re-read every live upstream's tool list. Called before answering an agent's tools/list,
    * so a changed definition (rug pull) is noticed before the agent ever sees it. A failing
-   * upstream is marked down instead of failing the whole list.
+   * upstream is dropped and reconnected instead of failing the whole list.
    */
   async refreshTools(): Promise<void> {
     await Promise.all(
@@ -140,8 +227,8 @@ export class UpstreamPool {
           try {
             await u.refreshTools();
           } catch (err) {
-            u.status = "down";
             this.log.error({ upstream: u.config.name, err }, "tool refresh failed");
+            await u.fail();
           }
         }),
     );
