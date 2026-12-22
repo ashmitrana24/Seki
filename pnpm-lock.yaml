@@ -50,6 +50,9 @@ importers:
 
   apps/cli:
     dependencies:
+      '@seki/admin':
+        specifier: workspace:*
+        version: link:../../packages/admin
       '@seki/policy':
         specifier: workspace:*
         version: link:../../packages/policy
@@ -148,6 +151,12 @@ importers:
       typescript:
         specifier: 6.0.3
         version: 6.0.3
+
+  packages/admin:
+    dependencies:
+      '@seki/store':
+        specifier: workspace:*
+        version: link:../store
 
   packages/policy:
     dependencies:

@@ -8,6 +8,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
+    "@seki/admin": "workspace:*",
     "@seki/policy": "workspace:*",
     "@seki/shared": "workspace:*",
     "@seki/store": "workspace:*",

@@ -1,11 +1,14 @@
+import {
+  AdminError,
+  decideApproval,
+  decideTool,
+  findApproval,
+  revokeAgent,
+  revokeSession,
+  revokeTool,
+} from "@seki/admin";
 import { evaluate, type CompiledPolicy, type EvalInput } from "@seki/policy";
-import type {
-  Approval,
-  ApprovalStatus,
-  Store,
-  ToolDefinitionRecord,
-  ToolStatus,
-} from "@seki/store";
+import type { ApprovalStatus, Store, ToolDefinitionRecord, ToolStatus } from "@seki/store";
 
 /** Output sink, injectable so commands are testable without capturing stdout. */
 export interface Io {
@@ -17,6 +20,16 @@ export class CliError extends Error {
 }
 
 const short = (hash: string) => hash.slice(0, 12);
+
+/** An admin error is the operator's to fix: report it as a CLI error. */
+async function admin<T>(op: Promise<T>): Promise<T> {
+  try {
+    return await op;
+  } catch (err) {
+    if (err instanceof AdminError) throw new CliError(err.message);
+    throw err;
+  }
+}
 
 // Every change an operator makes is audited in the same transaction as the change itself:
 // both happen, or neither does.
@@ -112,10 +125,7 @@ export async function agentsList(store: Store, io: Io) {
 }
 
 export async function agentsRevoke(store: Store, io: Io, id: string, actor: string) {
-  await store.transaction(async (tx) => {
-    if (!(await tx.agents.revoke(id))) throw new CliError(`agent '${id}' not found`);
-    await tx.audit.append({ kind: "admin", action: "agent.revoke", actor, agentId: id });
-  });
+  await admin(revokeAgent(store, id, actor));
   io.out(`Revoked agent '${id}'. Its tokens stop working on their next request.`);
   io.out("Its open approval requests have expired.");
 }
@@ -196,10 +206,6 @@ function printDefinition(io: Io, r: ToolDefinitionRecord) {
   io.out("");
 }
 
-/**
- * Approve or reject a pending definition. With several pending definitions for one tool the
- * reviewer must name the hash, so they cannot approve text they have not seen.
- */
 export async function toolsDecide(
   store: Store,
   io: Io,
@@ -208,38 +214,10 @@ export async function toolsDecide(
   hashPrefix: string | undefined,
   decidedBy: string,
 ) {
-  const pending = await store.tools.list({ toolName: name, status: "pending" });
-  const matches =
-    hashPrefix === undefined
-      ? pending
-      : pending.filter((p) => p.definitionHash.startsWith(hashPrefix));
-  const [target, ...others] = matches;
-  if (target === undefined) {
-    throw new CliError(
-      `no pending definition for '${name}'${hashPrefix ? ` matching ${hashPrefix}` : ""}`,
-    );
+  const record = await admin(decideTool(store, { name, decision, hashPrefix }, decidedBy));
+  if (record.flags.length > 0) {
+    io.out(`Warning: this definition was flagged: ${record.flags.join(", ")}`);
   }
-  if (others.length > 0) {
-    throw new CliError(
-      `'${name}' has ${matches.length} pending definitions; pass --hash with one of: ${matches
-        .map((m) => short(m.definitionHash))
-        .join(", ")}`,
-    );
-  }
-  if (target.flags.length > 0) {
-    io.out(`Warning: this definition was flagged: ${target.flags.join(", ")}`);
-  }
-  const record = await store.transaction(async (tx) => {
-    const decided = await tx.tools.decide(name, target.definitionHash, decision, decidedBy);
-    await tx.audit.append({
-      kind: "admin",
-      action: decision === "approved" ? "tool.approve" : "tool.reject",
-      actor: decidedBy,
-      tool: name,
-      definitionHash: decided.definitionHash,
-    });
-    return decided;
-  });
   io.out(
     `${decision === "approved" ? "Approved" : "Rejected"} ${name} @ ${short(record.definitionHash)}.`,
   );
@@ -248,19 +226,7 @@ export async function toolsDecide(
 
 /** Withdraw approval from a tool. Calls to it are denied (tool_rejected) within seconds. */
 export async function toolsRevoke(store: Store, io: Io, name: string, decidedBy: string) {
-  const revoked = await store.transaction(async (tx) => {
-    const records = await tx.tools.revoke(name, decidedBy);
-    for (const r of records) {
-      await tx.audit.append({
-        kind: "admin",
-        action: "tool.revoke",
-        actor: decidedBy,
-        tool: name,
-        definitionHash: r.definitionHash,
-      });
-    }
-    return records;
-  });
+  const revoked = await revokeTool(store, name, decidedBy);
   io.out(`Revoked ${name} @ ${revoked.map((r) => short(r.definitionHash)).join(", ")}.`);
   io.out("The gateway applies this within a few seconds.");
 }
@@ -283,20 +249,9 @@ export async function approvalsList(store: Store, io: Io, status = "pending") {
   }
 }
 
-/** Resolve an id or a unique prefix of one, so approvers can type the short form. */
-async function resolveApproval(store: Store, idOrPrefix: string): Promise<Approval> {
-  const matches = await store.approvals.findByPrefix(idOrPrefix.toLowerCase());
-  const [only, ...more] = matches;
-  if (only === undefined) throw new CliError(`no approval matching '${idOrPrefix}'`);
-  if (more.length > 0) {
-    throw new CliError(`'${idOrPrefix}' matches ${matches.length} approvals; type more of the id`);
-  }
-  return only;
-}
-
 /** Everything the approver needs to judge the call: exact arguments, rule and session state. */
 export async function approvalsShow(store: Store, io: Io, idOrPrefix: string) {
-  const a = await resolveApproval(store, idOrPrefix);
+  const a = await admin(findApproval(store, idOrPrefix));
   io.out(`Approval ${a.id} [${a.status}]`);
   io.out(`  agent      ${a.agentId}`);
   io.out(`  session    ${a.sessionId}`);
@@ -323,21 +278,7 @@ export async function approvalsDecide(
   decidedBy: string,
   note?: string,
 ) {
-  const a = await resolveApproval(store, idOrPrefix);
-  const done = await store.transaction(async (tx) => {
-    const decided = await tx.approvals.decide(a.id, decision, decidedBy, note);
-    await tx.audit.append({
-      kind: "approval",
-      action: decision,
-      actor: decidedBy,
-      approvalId: decided.id,
-      sessionId: decided.sessionId,
-      agentId: decided.agentId,
-      tool: decided.tool,
-      ...(note === undefined ? {} : { note }),
-    });
-    return decided;
-  });
+  const done = await admin(decideApproval(store, { idOrPrefix, decision, note }, decidedBy));
   io.out(
     `${decision === "approved" ? "Approved" : "Denied"} ${done.tool} for ${done.agentId} (${done.id.slice(0, 8)}).`,
   );
@@ -361,10 +302,7 @@ export async function sessionsList(store: Store, io: Io, agentId?: string) {
 }
 
 export async function sessionsRevoke(store: Store, io: Io, id: string, actor: string) {
-  await store.transaction(async (tx) => {
-    if (!(await tx.sessions.revoke(id))) throw new CliError(`session '${id}' not found`);
-    await tx.audit.append({ kind: "admin", action: "session.revoke", actor, sessionId: id });
-  });
+  await admin(revokeSession(store, id, actor));
   io.out(`Revoked session ${id}. The gateway cuts it off on its next request.`);
   io.out("Its open approval requests have expired.");
 }
