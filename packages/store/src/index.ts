@@ -15,6 +15,14 @@ export {
   type Agent,
   type IssuedToken,
 } from "./agents.js";
+export {
+  OperatorStore,
+  OperatorStoreError,
+  OPERATOR_ID,
+  type IssuedOperatorToken,
+  type Operator,
+  type OperatorSession,
+} from "./operators.js";
 export { SessionStore, type SessionRecord } from "./sessions.js";
 export {
   ApprovalLimitError,
@@ -45,11 +53,13 @@ import type { Pool, Queryable } from "./db.js";
 import { AgentStore } from "./agents.js";
 import { ApprovalStore } from "./approvals.js";
 import { AuditReader, AuditWriter } from "./audit.js";
+import { OperatorStore } from "./operators.js";
 import { SessionStore } from "./sessions.js";
 import { ToolStore } from "./tools.js";
 
 interface Stores<Audit> {
   agents: AgentStore;
+  operators: OperatorStore;
   sessions: SessionStore;
   tools: ToolStore;
   approvals: ApprovalStore;
@@ -68,6 +78,7 @@ export interface Store extends Stores<AuditReader> {
 function stores<Audit>(db: Queryable, audit: Audit): Stores<Audit> {
   return {
     agents: new AgentStore(db),
+    operators: new OperatorStore(db),
     sessions: new SessionStore(db),
     tools: new ToolStore(db),
     approvals: new ApprovalStore(db),

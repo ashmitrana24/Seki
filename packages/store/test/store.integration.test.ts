@@ -201,3 +201,83 @@ describe("kill switch (FR10)", () => {
     expect(await store.agents.revoke("nobody")).toBe(false);
   });
 });
+
+describe("OperatorStore", () => {
+  it("issues a token that authenticates, storing only its hash", async () => {
+    const issued = await store.operators.create("op-alice", "Alice");
+    expect(issued.token).toMatch(/^seki_op_[A-Za-z0-9_-]{43}$/);
+    expect(await store.operators.authenticate(issued.token)).toBe("op-alice");
+
+    const raw = await db.pool.query("SELECT * FROM operators WHERE id = 'op-alice'");
+    expect(JSON.stringify(raw.rows)).not.toContain(issued.token);
+    expect(issued.token.startsWith(issued.tokenPrefix)).toBe(true);
+  });
+
+  it.each(["", "seki_op_wrong", "seki_wrong", `seki_op_${"x".repeat(300)}`])(
+    "rejects invalid token %j",
+    async (token) => {
+      expect(await store.operators.authenticate(token)).toBeNull();
+    },
+  );
+
+  it("rejects duplicate and malformed operator ids", async () => {
+    await store.operators.create("op-dup", "x");
+    await expect(store.operators.create("op-dup", "x")).rejects.toThrow(/already exists/);
+    await expect(store.operators.create("Bad_Id", "x")).rejects.toThrow(/invalid operator id/);
+  });
+
+  it("operator and agent tokens never cross over", async () => {
+    const op = await store.operators.create("op-cross", "Cross");
+    const agent = await store.agents.create("agent-cross", "Cross");
+    expect(await store.agents.authenticate(op.token)).toBeNull();
+    expect(await store.operators.authenticate(agent.token)).toBeNull();
+  });
+
+  it("opens a 12 h session that resolves, and logout closes it", async () => {
+    await store.operators.create("op-session", "Session");
+    const before = Date.now();
+    const session = await store.operators.openSession("op-session");
+    const hours = (session.expiresAt.getTime() - before) / 3_600_000;
+    expect(hours).toBeGreaterThan(11.9);
+    expect(hours).toBeLessThan(12.1);
+    expect(await store.operators.resolveSession(session.sessionToken)).toBe("op-session");
+
+    const raw = await db.pool.query("SELECT * FROM operator_sessions");
+    expect(JSON.stringify(raw.rows)).not.toContain(session.sessionToken);
+
+    await store.operators.closeSession(session.sessionToken);
+    await store.operators.closeSession(session.sessionToken);
+    expect(await store.operators.resolveSession(session.sessionToken)).toBeNull();
+    expect(await store.operators.resolveSession("")).toBeNull();
+    expect(await store.operators.resolveSession("unknown")).toBeNull();
+  });
+
+  it("an expired session no longer resolves", async () => {
+    await store.operators.create("op-expired", "Expired");
+    const session = await store.operators.openSession("op-expired");
+    await db.pool.query(
+      `UPDATE operator_sessions
+          SET created_at = now() - interval '13 hours', expires_at = now() - interval '1 hour'
+        WHERE operator_id = 'op-expired'`,
+    );
+    expect(await store.operators.resolveSession(session.sessionToken)).toBeNull();
+  });
+
+  it("revoking an operator kills its token and every session at once (idempotent)", async () => {
+    const issued = await store.operators.create("op-revoked", "Revoked");
+    const first = await store.operators.openSession("op-revoked");
+    const second = await store.operators.openSession("op-revoked");
+
+    expect(await store.operators.revoke("op-revoked")).toBe(true);
+    expect(await store.operators.revoke("op-revoked")).toBe(true);
+    expect(await store.operators.revoke("nobody")).toBe(false);
+    expect(await store.operators.authenticate(issued.token)).toBeNull();
+    expect(await store.operators.resolveSession(first.sessionToken)).toBeNull();
+    expect(await store.operators.resolveSession(second.sessionToken)).toBeNull();
+    await expect(store.operators.openSession("op-revoked")).rejects.toThrow(/not found or revoked/);
+    await expect(store.operators.openSession("nobody")).rejects.toThrow(/not found or revoked/);
+
+    const listed = (await store.operators.list()).find((o) => o.id === "op-revoked");
+    expect(listed?.revokedAt).not.toBeNull();
+  });
+});

@@ -120,6 +120,50 @@ export async function agentsRevoke(store: Store, io: Io, id: string, actor: stri
   io.out("Its open approval requests have expired.");
 }
 
+export async function operatorsCreate(
+  store: Store,
+  io: Io,
+  id: string,
+  name: string | undefined,
+  actor: string,
+) {
+  const issued = await store.transaction(async (tx) => {
+    const token = await tx.operators.create(id, name ?? id);
+    await tx.audit.append({
+      kind: "admin",
+      action: "operator.create",
+      actor,
+      operatorId: id,
+      tokenPrefix: token.tokenPrefix,
+    });
+    return token;
+  });
+  io.out(`Created operator '${issued.operatorId}'.`);
+  io.out("");
+  io.out("Dashboard sign-in token (shown ONCE, store it securely):");
+  io.out(`  ${issued.token}`);
+}
+
+export async function operatorsList(store: Store, io: Io) {
+  const operators = await store.operators.list();
+  if (operators.length === 0) {
+    io.out("No operators. Create one with: seki operators create <id>");
+    return;
+  }
+  for (const o of operators) {
+    const state = o.revokedAt === null ? "active" : `revoked ${o.revokedAt.toISOString()}`;
+    io.out(`${o.id.padEnd(24)} ${o.tokenPrefix.padEnd(14)} ${state.padEnd(34)} ${o.displayName}`);
+  }
+}
+
+export async function operatorsRevoke(store: Store, io: Io, id: string, actor: string) {
+  await store.transaction(async (tx) => {
+    if (!(await tx.operators.revoke(id))) throw new CliError(`operator '${id}' not found`);
+    await tx.audit.append({ kind: "admin", action: "operator.revoke", actor, operatorId: id });
+  });
+  io.out(`Revoked operator '${id}'. Its token and dashboard sessions stop working at once.`);
+}
+
 export async function toolsList(store: Store, io: Io, status?: string) {
   if (status !== undefined && !["pending", "approved", "rejected"].includes(status)) {
     throw new CliError("--status must be pending, approved or rejected");

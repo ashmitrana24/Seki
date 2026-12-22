@@ -16,6 +16,9 @@ import {
   auditExport,
   auditVerify,
   CliError,
+  operatorsCreate,
+  operatorsList,
+  operatorsRevoke,
   replay,
   sessionsList,
   sessionsRevoke,
@@ -92,6 +95,23 @@ agents
   .command("revoke <id>")
   .description("revoke an agent and all its tokens")
   .action((id: string) => withStore((s) => agentsRevoke(s, io, id, operator())));
+
+const operators = program.command("operators").description("manage dashboard operators");
+operators
+  .command("create <id>")
+  .description("create an operator and print its sign-in token")
+  .option("--name <name>", "display name")
+  .action((id: string, opts: { name?: string }) =>
+    withStore((s) => operatorsCreate(s, io, id, opts.name, operator())),
+  );
+operators
+  .command("list")
+  .description("list operators")
+  .action(() => withStore((s) => operatorsList(s, io)));
+operators
+  .command("revoke <id>")
+  .description("revoke an operator, its token and its dashboard sessions")
+  .action((id: string) => withStore((s) => operatorsRevoke(s, io, id, operator())));
 
 const tools = program.command("tools").description("review upstream tool definitions (pinning)");
 tools
