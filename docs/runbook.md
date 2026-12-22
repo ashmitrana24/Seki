@@ -64,11 +64,12 @@ A restart is safe, but it clears in-process state: taint (`agent.*` and `session
 
 ## Revoking access
 
-| To stop                   | Command                          | Takes effect                                                                                                 |
-| ------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| An agent (all its tokens) | `pnpm seki agents revoke <id>`   | On its next request.                                                                                         |
-| One session               | `pnpm seki sessions revoke <id>` | On the session's next request. Its open approvals expire. New sessions still work.                           |
-| One tool                  | `pnpm seki tools revoke <tool>`  | Within `registry.statusRefreshSeconds` (default 5 s), for every agent. Re-approve with `seki tools approve`. |
+| To stop                   | Command                                       | Takes effect                                                                                                 |
+| ------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| An agent (all its tokens) | `pnpm seki agents revoke <id>`                | On its next request.                                                                                         |
+| One token                 | `pnpm seki agents revoke-token <id> <prefix>` | On the token's next request. The agent and its other tokens keep working.                                    |
+| One session               | `pnpm seki sessions revoke <id>`              | On the session's next request. Its open approvals expire. New sessions still work.                           |
+| One tool                  | `pnpm seki tools revoke <tool>`               | Within `registry.statusRefreshSeconds` (default 5 s), for every agent. Re-approve with `seki tools approve`. |
 
 ## Tool review
 
@@ -132,11 +133,13 @@ An export filtered with `--session` contains only that session's events, so its 
 
 ## Rotating tokens
 
-`pnpm seki agents token <id>` issues an additional token for an agent; existing tokens keep working. **There is no command to revoke a single token yet.** Revoking means `pnpm seki agents revoke <id>`, which ends every token of that agent, so a full rotation is:
+An agent can hold several tokens at once, so a token can be replaced without downtime:
 
-1. `pnpm seki agents create <new-id>` and give the new token to the agent.
-2. Update the policy's `agents:` section to give `<new-id>` the same tools, and restart the gateway.
-3. `pnpm seki agents revoke <old-id>`.
+1. `pnpm seki agents token <id>` issues a new token; the old one keeps working. Give the new one to the agent.
+2. `pnpm seki agents tokens <id>` lists the agent's tokens by prefix (the first 10 characters), with when each was created and whether it is revoked.
+3. `pnpm seki agents revoke-token <id> <prefix>` revokes the old one. It stops working on its next request; the agent and its other tokens are unaffected.
+
+A leaked token is handled the same way: revoke it by its prefix. Prefixes are not guaranteed unique; if two active tokens of an agent share one, `revoke-token` refuses to guess, and `pnpm seki agents revoke <id>` ends every token of the agent instead.
 
 Tokens are printed once and stored only as hashes. A lost token cannot be recovered; issue a new one.
 

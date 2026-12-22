@@ -51,6 +51,37 @@ describe("AgentStore", () => {
     expect(await store.agents.authenticate(second.token)).toBeNull();
     await expect(store.agents.issueToken("rotating")).rejects.toThrow(/revoked/);
   });
+
+  it("revokes one token by prefix; the agent's other tokens keep working", async () => {
+    const first = await store.agents.create("one-token", "One token");
+    const second = await store.agents.issueToken("one-token");
+
+    expect(await store.agents.revokeToken("one-token", first.tokenPrefix)).toBe("revoked");
+    expect(await store.agents.authenticate(first.token)).toBeNull();
+    expect(await store.agents.authenticate(second.token)).toBe("one-token");
+    expect(await store.agents.isActive("one-token")).toBe(true);
+
+    // Already revoked, or another agent's token: nothing to revoke.
+    expect(await store.agents.revokeToken("one-token", first.tokenPrefix)).toBe("not_found");
+    expect(await store.agents.revokeToken("support-bot", second.tokenPrefix)).toBe("not_found");
+    expect(await store.agents.authenticate(second.token)).toBe("one-token");
+
+    const tokens = await store.agents.listTokens("one-token");
+    expect(tokens.map((t) => [t.tokenPrefix, t.revokedAt === null])).toEqual([
+      [first.tokenPrefix, false],
+      [second.tokenPrefix, true],
+    ]);
+  });
+
+  it("refuses to guess when two active tokens share a prefix", async () => {
+    const issued = await store.agents.create("twin-prefix", "Twin prefix");
+    await db.pool.query(
+      "INSERT INTO agent_tokens (token_hash, agent_id, token_prefix) VALUES ($1, $2, $3)",
+      ["f".repeat(64), "twin-prefix", issued.tokenPrefix],
+    );
+    expect(await store.agents.revokeToken("twin-prefix", issued.tokenPrefix)).toBe("ambiguous");
+    expect(await store.agents.authenticate(issued.token)).toBe("twin-prefix");
+  });
 });
 
 describe("SessionStore", () => {

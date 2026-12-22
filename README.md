@@ -208,7 +208,8 @@ All administration goes through the `seki` CLI. Every change an operator makes i
 
 ```sh
 # Identity
-pnpm seki agents create <id> | list | token <id> | revoke <id>
+pnpm seki agents create <id> | list | token <id> | tokens <id> | revoke <id>
+pnpm seki agents revoke-token <id> <prefix>         # rotate: issue a new token, then revoke the old one
 
 # Tool review (pinning)
 pnpm seki tools list [--status pending]
