@@ -33,6 +33,13 @@ export interface ApprovalRequest {
   policyVersion: string;
   sessionSummary: unknown;
   ttlSeconds: number;
+  /** Cap on open requests in the session; a new request past it throws ApprovalLimitError. */
+  maxPendingPerSession?: number;
+}
+
+/** The session already has as many open requests as it may. */
+export class ApprovalLimitError extends Error {
+  override readonly name = "ApprovalLimitError";
 }
 
 export class ApprovalStoreError extends Error {
@@ -81,6 +88,21 @@ export class ApprovalStore {
     );
     const live = await this.liveFor(req.bindingHash);
     if (live) return live;
+
+    // Only new requests are capped; an identical retry above attaches to its own. Concurrent
+    // calls can overshoot by a few, which is fine for a flood guard.
+    if (req.maxPendingPerSession !== undefined) {
+      const open = await this.db.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM approvals
+          WHERE session_id = $1 AND status = 'pending' AND expires_at > now()`,
+        [req.sessionId],
+      );
+      if ((open.rows[0]?.n ?? 0) >= req.maxPendingPerSession) {
+        throw new ApprovalLimitError(
+          `this session already has ${req.maxPendingPerSession} calls waiting for a human`,
+        );
+      }
+    }
 
     await this.db.query(
       `INSERT INTO approvals (session_id, agent_id, tool, args, binding_hash, rule_id, reason,

@@ -11,6 +11,7 @@ export type DenialCode =
   | "approval_expired"
   | "approval_consumed"
   | "approval_unavailable"
+  | "approval_limit"
   | "agent_revoked"
   | "audit_unavailable";
 

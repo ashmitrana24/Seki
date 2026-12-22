@@ -54,6 +54,8 @@ const configSchema = z
          * localhost-only defaults derived from the port. */
         allowedHosts: z.array(z.string()).default([]),
         maxSessions: z.number().int().min(1).default(1000),
+        /** So one agent cannot take every session slot. */
+        maxSessionsPerAgent: z.number().int().min(1).default(20),
         /** A session with no request for this long is closed and its state freed. */
         sessionIdleSeconds: z.number().int().min(1).default(1800),
         bodyLimitBytes: z
@@ -95,6 +97,8 @@ const configSchema = z
         holdSeconds: z.number().min(0).max(55).default(25),
         /** How long a request stays open for a decision (and a decision stays usable). */
         ttlSeconds: z.number().int().min(10).max(86_400).default(600),
+        /** Open requests per session; past it, new held calls are denied (approval_limit). */
+        maxPendingPerSession: z.number().int().min(1).default(20),
       })
       .strict()
       .prefault({}),
@@ -107,6 +111,11 @@ const configSchema = z
           .min(1024)
           .default(256 * 1024),
         maxArgumentDepth: z.number().int().min(2).max(256).default(32),
+        /** Per-agent request rate (token bucket), checked before anything is audited. */
+        ratePerSecond: z.number().positive().default(20),
+        burst: z.number().int().min(1).default(40),
+        /** Per-agent concurrent requests. Approval holds count while they wait. */
+        maxInFlightPerAgent: z.number().int().min(1).default(16),
       })
       .strict()
       .prefault({}),

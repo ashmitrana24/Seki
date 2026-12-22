@@ -13,7 +13,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { evaluate, redactResult, type CompiledPolicy } from "@seki/policy";
 import { hashCanonical } from "@seki/shared";
-import type { AuditRecord, Store } from "@seki/store";
+import { ApprovalLimitError, type AuditRecord, type Store } from "@seki/store";
 import { holdForDecision } from "./approval-flow.js";
 import { checkArgumentLimits, type ArgumentValidator } from "./arguments.js";
 import type { GatewayConfig } from "./config.js";
@@ -26,6 +26,8 @@ import { UpstreamUnavailableError, type UpstreamPool } from "./upstreams.js";
 
 export interface ProxyContext {
   pool: UpstreamPool;
+  /** Re-read upstream tool lists and sync the registry; concurrent callers share one run. */
+  syncTools: () => Promise<void>;
   registry: ToolRegistry;
   policy: CompiledPolicy;
   validator: ArgumentValidator;
@@ -61,8 +63,7 @@ export function createProxyServer(ctx: ProxyContext): Server {
     try {
       // Re-read upstream definitions first, so a changed tool is caught before the agent
       // sees its new description.
-      await ctx.pool.refreshTools();
-      await ctx.registry.sync(ctx.pool.listTools());
+      await ctx.syncTools();
     } catch (err) {
       // Registry unavailable (e.g. database down): fail closed, list nothing.
       ctx.log.error({ err, agentId: ctx.agentId }, "tools/list failed");
@@ -258,6 +259,7 @@ async function handleCall(
         policyVersion: decision.policyVersion,
         sessionSummary: view.session,
         ttlSeconds: ctx.approvals.ttlSeconds,
+        maxPendingPerSession: ctx.approvals.maxPendingPerSession,
       });
       outcome = await holdForDecision(
         ctx.store.approvals,
@@ -281,6 +283,11 @@ async function handleCall(
         }
       }
     } catch (err) {
+      if (err instanceof ApprovalLimitError) {
+        log.warn({ ...decisionLog, outcome: "denied", code: "approval_limit" }, "tools/call");
+        await auditResult("approval_limit");
+        return denied("approval_limit", err.message, callId, rule);
+      }
       log.error(
         { ...decisionLog, err, outcome: "denied", code: "approval_unavailable" },
         "tools/call",

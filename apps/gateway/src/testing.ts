@@ -19,11 +19,13 @@ export interface TestGatewayOptions {
   /** Default: allow everything, so a test sees plain proxying. */
   policy?: CompiledPolicy;
   /** Default: a 0.5 s hold, so tests that wait for a human stay fast. */
-  approvals?: { holdSeconds?: number; ttlSeconds?: number };
+  approvals?: { holdSeconds?: number; ttlSeconds?: number; maxPendingPerSession?: number };
   /** Id of the agent whose token is returned. Default `test-agent`. */
   agentId?: string;
   /** Extra `server` settings, e.g. a short sessionIdleSeconds. */
   server?: Record<string, unknown>;
+  /** `limits` settings. Default: per-agent rate limits high enough for benchmarks. */
+  limits?: Record<string, unknown>;
 }
 
 const ALLOW_ALL = compilePolicy({ version: 1, rules: [{ id: "allow-all", effect: "allow" }] });
@@ -65,6 +67,12 @@ export async function startTestGateway(options: TestGatewayOptions): Promise<Tes
         policy: "policies/demo.yaml",
         registry: { trustOnFirstUse: options.trustOnFirstUse ?? true },
         approvals: { holdSeconds: 0.5, ttlSeconds: 60, ...options.approvals },
+        limits: {
+          ratePerSecond: 10_000,
+          burst: 10_000,
+          maxInFlightPerAgent: 1000,
+          ...options.limits,
+        },
         tools: options.tools ?? {},
         upstreams: [...mockUpstreams(options.outboxPath), ...(options.extraUpstreams ?? [])],
       },

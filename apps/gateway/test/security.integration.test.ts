@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { compilePolicy } from "@seki/policy";
 import { DENIAL_META_KEY } from "../src/denial.js";
 import { startTestGateway, type TestGateway } from "../src/testing.js";
 
@@ -259,5 +260,101 @@ describe("input limits", () => {
       "SELECT body::jsonb->>'tool' AS tool FROM audit_events ORDER BY seq DESC LIMIT 1",
     );
     expect(rows[0]?.tool.length).toBeLessThanOrEqual(129);
+  });
+});
+
+describe("per-agent limits", () => {
+  let dir: string;
+  let tg: TestGateway;
+  let otherToken: string;
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "seki-agent-limits-"));
+    tg = await startTestGateway({
+      adminDatabaseUrl: inject("adminDatabaseUrl"),
+      outboxPath: join(dir, "outbox.jsonl"),
+      server: { maxSessionsPerAgent: 2 },
+      limits: { ratePerSecond: 0.5, burst: 12 },
+      approvals: { holdSeconds: 0, maxPendingPerSession: 2 },
+      policy: compilePolicy({
+        version: 1,
+        rules: [
+          { id: "allow-all", effect: "allow" },
+          { id: "hold-sends", effect: "require_approval", match: { tool: "email__send_email" } },
+        ],
+      }),
+    });
+    otherToken = (await tg.store.agents.create("other-agent", "Other")).token;
+  });
+
+  afterAll(async () => {
+    await tg.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("caps sessions per agent by closing that agent's least recently used one", async () => {
+    const a = await connect(tg.url, tg.token);
+    const b = await connect(tg.url, tg.token);
+    const other = await connect(tg.url, otherToken);
+    try {
+      await b.callTool({ name: "files__list_files", arguments: { dir: "." } });
+      const c = await connect(tg.url, tg.token); // third for this agent: `a` is evicted
+      await expect(
+        a.callTool({ name: "files__list_files", arguments: { dir: "." } }),
+      ).rejects.toThrow(/404|not found/i);
+      await b.callTool({ name: "files__list_files", arguments: { dir: "." } });
+      await other.callTool({ name: "files__list_files", arguments: { dir: "." } });
+      await c.close();
+    } finally {
+      await a.close().catch(() => undefined);
+      await b.close();
+      await other.close();
+    }
+  });
+
+  it("caps open approval requests per session", async () => {
+    const client = await connect(tg.url, otherToken);
+    try {
+      const send = async (i: number) =>
+        denialCode(
+          (await client.callTool({
+            name: "email__send_email",
+            arguments: { to: `x${i}@example.test`, subject: "s", body: "b" },
+          })) as CallToolResult,
+        );
+      expect(await send(1)).toBe("approval_pending");
+      expect(await send(2)).toBe("approval_pending");
+      expect(await send(3)).toBe("approval_limit");
+      // An identical retry still attaches to its own request.
+      expect(await send(1)).toBe("approval_pending");
+    } finally {
+      await client.close();
+    }
+  });
+
+  it("rate-limits an agent's requests before they are judged or audited", async () => {
+    const client = await connect(tg.url, tg.token);
+    try {
+      const before = await tg.db.pool.query<{ n: number }>(
+        "SELECT count(*)::int AS n FROM audit_events",
+      );
+      let limited = false;
+      for (let i = 0; i < 20 && !limited; i++) {
+        try {
+          await client.callTool({ name: "files__list_files", arguments: { dir: "." } });
+        } catch (err) {
+          expect(String(err)).toMatch(/429|Too many requests/);
+          limited = true;
+        }
+      }
+      expect(limited).toBe(true);
+      const after = await tg.db.pool.query<{ n: number }>(
+        "SELECT count(*)::int AS n FROM audit_events",
+      );
+      // Only calls that were admitted left records (a decision and a result each).
+      expect((after.rows[0]?.n ?? 0) - (before.rows[0]?.n ?? 0)).toBeLessThan(40);
+    } finally {
+      await client.close().catch(() => undefined);
+    }
   });
 });

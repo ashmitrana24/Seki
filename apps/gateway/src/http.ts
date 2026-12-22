@@ -5,6 +5,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import type { CompiledPolicy } from "@seki/policy";
 import { ping, type Store } from "@seki/store";
+import { AgentLimiter } from "./agent-limiter.js";
 import type { ArgumentValidator } from "./arguments.js";
 import { SessionTracker } from "./session-state.js";
 import type { GatewayConfig } from "./config.js";
@@ -77,6 +78,27 @@ export function createHttpApp({ config, pool, registry, store, policy, validator
 
   const sessions = new Map<string, Session>();
   const metrics = new Metrics({ pool, store, sessionCount: () => sessions.size, log });
+  const limiter = new AgentLimiter(config.limits);
+  // Initialize requests still in progress, per agent. They hold a session slot from the
+  // capacity check until the session is stored, so concurrent initializes cannot overshoot.
+  const opening = new Map<string, number>();
+  const openingTotal = () => [...opening.values()].reduce((a, b) => a + b, 0);
+  const sessionsOf = (agentId: string) =>
+    [...sessions.values()].filter((s) => s.agentId === agentId).length +
+    (opening.get(agentId) ?? 0);
+
+  // One upstream refresh and registry sync at a time: concurrent tools/list requests share
+  // it instead of each re-querying every upstream.
+  let syncing: Promise<void> | undefined;
+  const syncTools = () =>
+    (syncing ??= (async () => {
+      try {
+        await pool.refreshTools();
+        await registry.sync(pool.listTools());
+      } finally {
+        syncing = undefined;
+      }
+    })());
 
   // Idle-session TTL: close sessions nobody has used for a while, so abandoned ones do not
   // hold tracker state, transports and a maxSessions slot forever. Closing runs the
@@ -166,6 +188,48 @@ export function createHttpApp({ config, pool, registry, store, policy, validator
       }
     }
 
+    // 4. Per-agent admission control, before the call can reach policy, audit or upstream.
+    let admission: ReturnType<AgentLimiter["admit"]> | undefined;
+    if (req.method === "POST") {
+      admission = limiter.admit(agentId);
+      if (!admission.ok) {
+        log.warn({ agentId, reason: admission.reason }, "request refused by agent limits");
+        void reply.header("retry-after", "1");
+        return sendJsonRpcError(reply, 429, -32000, `Too many requests: ${admission.reason}`);
+      }
+    }
+    try {
+      await serve(req, reply, agentId, sessionId, session);
+    } finally {
+      if (admission?.ok === true) admission.release();
+    }
+  };
+
+  const serve = async (
+    req: FastifyRequest,
+    reply: FastifyReply,
+    agentId: string,
+    sessionId: string | undefined,
+    found: Session | undefined,
+  ): Promise<void> => {
+    const reservation = { held: false };
+    try {
+      await open(req, reply, agentId, sessionId, found, reservation);
+    } finally {
+      // By now the new session is in `sessions`, or it failed to open: release the slot.
+      if (reservation.held) opening.set(agentId, (opening.get(agentId) ?? 1) - 1);
+    }
+  };
+
+  const open = async (
+    req: FastifyRequest,
+    reply: FastifyReply,
+    agentId: string,
+    sessionId: string | undefined,
+    found: Session | undefined,
+    reservation: { held: boolean },
+  ): Promise<void> => {
+    let session = found;
     if (session === undefined) {
       if (sessionId !== undefined) {
         return sendJsonRpcError(reply, 404, -32001, "Session not found");
@@ -173,9 +237,27 @@ export function createHttpApp({ config, pool, registry, store, policy, validator
       if (req.method !== "POST" || !isInitializeRequest(req.body)) {
         return sendJsonRpcError(reply, 400, -32000, "Bad Request: no valid session ID provided");
       }
-      if (sessions.size >= config.server.maxSessions) {
+      if (sessions.size + openingTotal() >= config.server.maxSessions) {
         return sendJsonRpcError(reply, 503, -32000, "Too many sessions");
       }
+      if (sessionsOf(agentId) >= config.server.maxSessionsPerAgent) {
+        // Clients rarely end sessions explicitly, so a reconnecting agent would hit the cap.
+        // Make room by closing its least recently used idle session; refuse only if every
+        // one of its sessions is busy. Either way, other agents are unaffected.
+        const idle = [...sessions.values()]
+          .filter((s) => s.agentId === agentId && s.inFlight === 0)
+          .sort((x, y) => x.lastSeen - y.lastSeen)[0];
+        if (idle === undefined) {
+          return sendJsonRpcError(reply, 429, -32000, "Too many sessions for this agent");
+        }
+        log.info(
+          { sessionId: idle.transport.sessionId, agentId },
+          "closing least recently used session",
+        );
+        await idle.transport.close();
+      }
+      opening.set(agentId, (opening.get(agentId) ?? 0) + 1);
+      reservation.held = true;
 
       const owner = agentId;
       const clientInfo = req.body.params.clientInfo;
@@ -200,6 +282,7 @@ export function createHttpApp({ config, pool, registry, store, policy, validator
       };
       const server = createProxyServer({
         pool,
+        syncTools,
         registry,
         policy,
         validator,
