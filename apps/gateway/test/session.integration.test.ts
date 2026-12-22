@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { compilePolicy } from "@aaf/policy";
+import { compilePolicy } from "@seki/policy";
 import { DENIAL_META_KEY } from "../src/denial.js";
 import { startTestGateway, type TestGateway } from "../src/testing.js";
 
@@ -21,7 +21,7 @@ describe("session state: trifecta, budgets, rate limits", () => {
   let tg: TestGateway;
 
   beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), "aaf-session-"));
+    dir = await mkdtemp(join(tmpdir(), "seki-session-"));
     tg = await startTestGateway({
       adminDatabaseUrl: inject("adminDatabaseUrl"),
       outboxPath: join(dir, "outbox.jsonl"),

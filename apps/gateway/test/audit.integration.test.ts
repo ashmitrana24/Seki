@@ -18,7 +18,7 @@ describe("audit and kill switch", () => {
   let tg: TestGateway;
 
   beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), "aaf-audit-"));
+    dir = await mkdtemp(join(tmpdir(), "seki-audit-"));
     outbox = join(dir, "outbox.jsonl");
     tg = await startTestGateway({
       adminDatabaseUrl: inject("adminDatabaseUrl"),

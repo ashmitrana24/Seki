@@ -2,10 +2,10 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, inject, it } from "vitest";
-import { connectDirect, connectGateway, type ToolBackend } from "@aaf/demo-agent";
-import { loadConfigFile, parseConfig } from "@aaf/gateway";
-import { mockUpstreams, REPO_ROOT, startTestGateway } from "@aaf/gateway/testing";
-import { evaluate, loadPolicy } from "@aaf/policy";
+import { connectDirect, connectGateway, type ToolBackend } from "@seki/demo-agent";
+import { loadConfigFile, parseConfig } from "@seki/gateway";
+import { mockUpstreams, REPO_ROOT, startTestGateway } from "@seki/gateway/testing";
+import { evaluate, loadPolicy } from "@seki/policy";
 
 const CALLS = 1_000;
 const WARMUP = 50;
@@ -38,7 +38,7 @@ function stats(samples: number[]) {
 }
 
 it("latency: direct versus through the firewall, and policy evaluation", async () => {
-  const dir = await mkdtemp(join(tmpdir(), "aaf-bench-"));
+  const dir = await mkdtemp(join(tmpdir(), "seki-bench-"));
   const outbox = join(dir, "outbox.jsonl");
   const policyText = await readFile(join(REPO_ROOT, "redteam/policies/assistant.yaml"), "utf8");
   const policy = loadPolicy(policyText);

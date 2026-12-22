@@ -1,5 +1,5 @@
 import { posix } from "node:path";
-import { canonicalJson, CanonicalJsonError, sha256Hex, type CapabilityLabel } from "@aaf/shared";
+import { canonicalJson, CanonicalJsonError, sha256Hex, type CapabilityLabel } from "@seki/shared";
 import type {
   CompiledCondition,
   CompiledPathPrefix,

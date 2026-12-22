@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { userInfo } from "node:os";
 import { Command } from "commander";
-import { loadPolicy } from "@aaf/policy";
-import { createPool, createStore, migrate, type Store } from "@aaf/store";
+import { loadPolicy } from "@seki/policy";
+import { createPool, createStore, migrate, type Store } from "@seki/store";
 import {
   agentsCreate,
   approvalsDecide,
@@ -18,6 +18,7 @@ import {
   sessionsList,
   sessionsRevoke,
   toolsDecide,
+  toolsRevoke,
   toolsList,
   toolsShow,
   type Io,
@@ -44,10 +45,10 @@ async function withStore(fn: (store: Store) => Promise<void>): Promise<void> {
 
 /** Who made a decision, for the record. */
 function operator(): string {
-  return process.env["AAF_OPERATOR"] ?? userInfo().username;
+  return process.env["SEKI_OPERATOR"] ?? userInfo().username;
 }
 
-const program = new Command().name("aaf").description("Seki admin CLI").showHelpAfterError();
+const program = new Command().name("seki").description("Seki admin CLI").showHelpAfterError();
 
 program
   .command("migrate")
@@ -102,6 +103,11 @@ for (const [verb, decision] of [
       withStore((s) => toolsDecide(s, io, decision, name, opts.hash, operator())),
     );
 }
+
+tools
+  .command("revoke <name>")
+  .description("withdraw approval from a tool; its calls are denied until a re-review")
+  .action((name: string) => withStore((s) => toolsRevoke(s, io, name, operator())));
 
 const approvals = program.command("approvals").description("decide calls held for a human");
 approvals
@@ -162,6 +168,6 @@ program
 
 program.parseAsync().catch((err: unknown) => {
   const message = err instanceof Error ? err.message : String(err);
-  process.stderr.write(`aaf: ${message}\n`);
+  process.stderr.write(`seki: ${message}\n`);
   process.exitCode = 1;
 });

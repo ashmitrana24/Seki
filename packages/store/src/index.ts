@@ -17,6 +17,7 @@ export {
 } from "./agents.js";
 export { SessionStore, type SessionRecord } from "./sessions.js";
 export {
+  ApprovalLimitError,
   ApprovalStore,
   ApprovalStoreError,
   type Approval,

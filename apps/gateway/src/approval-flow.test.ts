@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Approval, ApprovalStore } from "@aaf/store";
+import type { Approval, ApprovalStore } from "@seki/store";
 import { holdForDecision } from "./approval-flow.js";
 
 const approval = (status: Approval["status"]): Approval => ({

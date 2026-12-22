@@ -2,7 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
-import { namespacedName, splitNamespacedName, type GatewayConfig } from "@aaf/gateway";
+import { namespacedName, splitNamespacedName, type GatewayConfig } from "@seki/gateway";
 
 /**
  * Where the agent's tool calls go. Both backends expose the SAME namespaced tool names, so

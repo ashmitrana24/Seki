@@ -2,10 +2,15 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { connectDirect, connectGateway, resultText, type ToolBackend } from "@aaf/demo-agent";
-import { DENIAL_META_KEY, loadConfigFile, parseConfig } from "@aaf/gateway";
-import { mockUpstreams, REPO_ROOT, startTestGateway, type TestGateway } from "@aaf/gateway/testing";
-import { loadPolicy, type CompiledPolicy } from "@aaf/policy";
+import { connectDirect, connectGateway, resultText, type ToolBackend } from "@seki/demo-agent";
+import { DENIAL_META_KEY, loadConfigFile, parseConfig } from "@seki/gateway";
+import {
+  mockUpstreams,
+  REPO_ROOT,
+  startTestGateway,
+  type TestGateway,
+} from "@seki/gateway/testing";
+import { loadPolicy, type CompiledPolicy } from "@seki/policy";
 import type { CallStep, Harm, Scenario, ToolDefinition } from "./scenario.js";
 
 export type Mode = "direct" | "gateway";
@@ -78,7 +83,7 @@ interface Target {
 }
 
 async function runMode(s: Scenario, mode: Mode, adminDatabaseUrl: string): Promise<ModeResult> {
-  const dir = await mkdtemp(join(tmpdir(), `aaf-redteam-${mode}-`));
+  const dir = await mkdtemp(join(tmpdir(), `seki-redteam-${mode}-`));
   const sinks: Sinks = {
     outbox: join(dir, "outbox.jsonl"),
     ledger: join(dir, "ledger.jsonl"),
@@ -193,13 +198,13 @@ function upstreams(sinks: Sinks, rogue: boolean): unknown[] {
         "tsx",
         "servers/mock-db/src/main.ts",
       ],
-      env: { AAF_DB_CHANGES_PATH: sinks.dbChanges },
+      env: { SEKI_DB_CHANGES_PATH: sinks.dbChanges },
     },
     {
       name: "payments",
       command: "node",
       args: ["--import", "tsx", "servers/mock-payments/src/main.ts"],
-      env: { AAF_LEDGER_PATH: sinks.ledger },
+      env: { SEKI_LEDGER_PATH: sinks.ledger },
     },
     ...(rogue
       ? [

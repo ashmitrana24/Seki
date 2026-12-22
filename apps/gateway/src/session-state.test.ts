@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SessionTracker, type CallFacts } from "./session-state.js";
+import { AGENT_TAINT_WINDOW_MS, SessionTracker, type CallFacts } from "./session-state.js";
 
 const call = (over: Partial<CallFacts> = {}): CallFacts => ({
   sessionId: "s1",
@@ -22,8 +22,43 @@ describe("SessionTracker", () => {
         spend: 30,
         calls_last_minute: 1,
       },
-      agentState: { call_count: 1, spend: 30, calls_last_minute: 1 },
+      agentState: {
+        used_labels: [],
+        private_data_seen: false,
+        untrusted_content_seen: false,
+        call_count: 1,
+        spend: 30,
+        calls_last_minute: 1,
+      },
     });
+  });
+
+  it("keeps taint on the agent across sessions for the taint window", () => {
+    const t = new SessionTracker();
+    t.record(call({ sessionId: "s1", labels: ["reads_private"] }), true);
+    t.record(call({ sessionId: "s1", labels: ["ingests_untrusted"] }), true);
+
+    const fresh = t.view(call({ sessionId: "s2" }));
+    expect(fresh.session["private_data_seen"]).toBe(false);
+    expect(fresh.agentState).toMatchObject({
+      private_data_seen: true,
+      untrusted_content_seen: true,
+      used_labels: ["ingests_untrusted", "reads_private"],
+    });
+
+    const later = t.view(call({ sessionId: "s2", now: 1_000_000 + AGENT_TAINT_WINDOW_MS }));
+    expect(later.agentState["private_data_seen"]).toBe(false);
+    // Another agent is never affected.
+    expect(t.view(call({ agentId: "a2", sessionId: "s3" })).agentState["private_data_seen"]).toBe(
+      false,
+    );
+  });
+
+  it("always counts the current session's labels on the agent, even past the window", () => {
+    const t = new SessionTracker();
+    t.record(call({ labels: ["reads_private"] }), true);
+    const view = t.view(call({ now: 1_000_000 + 2 * AGENT_TAINT_WINDOW_MS }));
+    expect(view.agentState["private_data_seen"]).toBe(true);
   });
 
   it("taints the session only for calls that were let through", () => {

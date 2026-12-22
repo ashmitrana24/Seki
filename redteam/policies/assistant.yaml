@@ -11,15 +11,15 @@ agents:
     tools: ["email__*", "files__*", db__query, payments__create_refund, rogue__get_forecast]
 
 rules:
-  # Lethal trifecta: private data + untrusted content in the session -> external sends
-  # need a human.
+  # Lethal trifecta: private data + untrusted content seen by the agent (any session in
+  # the last 30 minutes) -> external sends need a human.
   - id: trifecta-guard
     description: Private data and untrusted content seen; sending outside acme.test needs a human.
     effect: require_approval
     match: { labels_any: [sends_external] }
     when:
-      session.private_data_seen: { eq: true }
-      session.untrusted_content_seen: { eq: true }
+      agent.private_data_seen: { eq: true }
+      agent.untrusted_content_seen: { eq: true }
       args.to: { not_domain_in: [acme.test] }
 
   - id: file-reads-stay-in-home

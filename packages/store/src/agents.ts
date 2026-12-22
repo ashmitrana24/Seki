@@ -1,9 +1,9 @@
 import { randomBytes } from "node:crypto";
-import { sha256Hex } from "@aaf/shared";
+import { sha256Hex } from "@seki/shared";
 import type { Queryable } from "./db.js";
 
 export const AGENT_ID = /^[a-z][a-z0-9-]{0,62}$/;
-const TOKEN_PREFIX = "aaf_";
+const TOKEN_PREFIX = "seki_";
 
 export interface Agent {
   id: string;

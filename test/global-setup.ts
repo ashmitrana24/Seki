@@ -8,14 +8,15 @@ declare module "vitest" {
 }
 
 /** Reuse the image the dev compose file uses, so tests download nothing extra. */
-const IMAGE = "postgres:16-alpine";
+const IMAGE =
+  "postgres:16-alpine@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777";
 
 /**
- * One Postgres for the whole test run. Set AAF_TEST_DATABASE_URL to reuse a running server
+ * One Postgres for the whole test run. Set SEKI_TEST_DATABASE_URL to reuse a running server
  * (e.g. the compose one) and skip the container.
  */
 export default async function setup(project: TestProject): Promise<() => Promise<void>> {
-  const existing = process.env["AAF_TEST_DATABASE_URL"];
+  const existing = process.env["SEKI_TEST_DATABASE_URL"];
   if (existing !== undefined && existing !== "") {
     project.provide("adminDatabaseUrl", existing);
     return () => Promise.resolve();

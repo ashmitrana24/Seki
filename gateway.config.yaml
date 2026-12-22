@@ -8,9 +8,11 @@ server:
 policy: policies/demo.yaml
 
 registry:
-  # DEV ONLY: auto-approve tools the firewall has never seen. A CHANGED definition of a
-  # known tool always needs `pnpm aaf tools approve`, whatever this says.
-  trustOnFirstUse: true
+  # Every new tool waits for `pnpm seki tools approve <tool>` before agents can see or call
+  # it. Setting this to true auto-approves tools the firewall has never seen (local
+  # experiments only: a compromised upstream could then add a tool unreviewed). A CHANGED
+  # definition of a known tool always needs review, whatever this says.
+  trustOnFirstUse: false
 
 # Capability labels (FR3). Policies (Phase 3) refer to these labels. A tool missing here gets
 # every label, i.e. it is treated as high risk until someone labels it.
@@ -28,7 +30,7 @@ upstreams:
     args: ["--import", "tsx", "servers/mock-email/src/main.ts"]
     env:
       # SIMULATED: "sent" email is appended here instead of being sent.
-      AAF_OUTBOX_PATH: .data/outbox.jsonl
+      SEKI_OUTBOX_PATH: .data/outbox.jsonl
 
   - name: files
     command: node
@@ -45,4 +47,4 @@ upstreams:
     args: ["--import", "tsx", "servers/mock-payments/src/main.ts"]
     env:
       # SIMULATED: refunds are appended here; no money moves.
-      AAF_LEDGER_PATH: .data/ledger.jsonl
+      SEKI_LEDGER_PATH: .data/ledger.jsonl

@@ -1,12 +1,12 @@
 import { readFile } from "node:fs/promises";
-import { loadPolicy } from "@aaf/policy";
-import { createPool, createStore } from "@aaf/store";
+import { loadPolicy } from "@seki/policy";
+import { createPool, createStore } from "@seki/store";
 import { loadConfigFile } from "./config.js";
 import { startGateway } from "./gateway.js";
 import { createLogger } from "./logger.js";
 
 const log = createLogger();
-const configPath = process.env["AAF_CONFIG"] ?? "gateway.config.yaml";
+const configPath = process.env["SEKI_CONFIG"] ?? "gateway.config.yaml";
 const databaseUrl = process.env["DATABASE_URL"];
 
 if (databaseUrl === undefined || databaseUrl === "") {
@@ -19,7 +19,13 @@ const dbPool = createPool(databaseUrl);
 try {
   const config = await loadConfigFile(configPath);
   const policy = loadPolicy(await readFile(config.policy, "utf8"));
-  const gateway = await startGateway(config, { store: createStore(dbPool), policy, log });
+  const metricsToken = process.env["SEKI_METRICS_TOKEN"];
+  const gateway = await startGateway(config, {
+    store: createStore(dbPool),
+    policy,
+    log,
+    metricsToken: metricsToken === "" ? undefined : metricsToken,
+  });
   log.info({ url: `${gateway.url}/mcp`, configPath }, "gateway listening");
 
   const shutdown = (signal: string) => {

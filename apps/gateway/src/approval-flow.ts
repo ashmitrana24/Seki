@@ -1,4 +1,4 @@
-import type { Approval, ApprovalStore } from "@aaf/store";
+import type { Approval, ApprovalStore } from "@seki/store";
 
 const POLL_MS = 500;
 

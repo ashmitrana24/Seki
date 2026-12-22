@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CAPABILITY_LABELS } from "@aaf/shared";
+import { CAPABILITY_LABELS } from "@seki/shared";
 
 /**
  * The policy file format (version 1). Everything is validated here with precise error

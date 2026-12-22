@@ -8,5 +8,10 @@ packages:
 onlyBuiltDependencies:
   - esbuild
 
-# Fail if the lockfile is out of date (pnpm setting; npm warns about it in .npmrc).
+# Reuse the lockfile as-is when it still satisfies package.json. CI installs with
+# --frozen-lockfile, which fails instead when the lockfile is out of date.
 preferFrozenLockfile: true
+
+# Never resolve a version published less than a day ago (minutes): most malicious releases
+# are caught and pulled within hours.
+minimumReleaseAge: 1440

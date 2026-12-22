@@ -17,6 +17,37 @@ const draft2020 = addFormats(new Ajv2020(options));
 
 export type ArgumentCheck = { ok: true } | { ok: false; error: string };
 
+export interface ArgumentLimits {
+  maxArgumentBytes: number;
+  maxArgumentDepth: number;
+}
+
+/**
+ * Size and nesting caps, checked before anything else touches the arguments. Masking,
+ * canonical JSON and schema validation all walk the value recursively, so a huge or very
+ * deep value must be refused first. The depth walk itself is iterative, so it cannot
+ * overflow the stack on the input it exists to reject.
+ */
+export function checkArgumentLimits(args: unknown, limits: ArgumentLimits): ArgumentCheck {
+  const stack: [unknown, number][] = [[args, 0]];
+  for (let item = stack.pop(); item !== undefined; item = stack.pop()) {
+    const [value, depth] = item;
+    if (value === null || typeof value !== "object") continue;
+    if (depth >= limits.maxArgumentDepth) {
+      return { ok: false, error: `arguments are nested deeper than ${limits.maxArgumentDepth}` };
+    }
+    for (const child of Object.values(value)) stack.push([child, depth + 1]);
+  }
+  const bytes = Buffer.byteLength(JSON.stringify(args ?? {}), "utf8");
+  if (bytes > limits.maxArgumentBytes) {
+    return {
+      ok: false,
+      error: `arguments are ${bytes} bytes, above the ${limits.maxArgumentBytes} limit`,
+    };
+  }
+  return { ok: true };
+}
+
 /**
  * FR5: validate arguments against the tool's own JSON schema, with unexpected fields
  * rejected even if the schema forgot to say so. Validators are cached per definition hash,

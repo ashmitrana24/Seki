@@ -25,7 +25,7 @@ FR6: risky calls pause for a human. The approver sees the tool, exact arguments,
 4. **Consume.** An approved call runs only if `UPDATE … SET status='consumed' WHERE status='approved' AND expires_at > now()` affects exactly one row. With any number of concurrent identical calls, exactly one runs; the others get `approval_consumed`. The agent is re-checked after the wait: a revoked agent gets `agent_revoked`.
 5. **Expire.** Anything past `expires_at` is marked `expired` lazily on the next lookup. The next identical call opens a fresh request. Expired requests cannot be decided or consumed.
 
-**What the approver sees:** `aaf approvals show <id>` prints the exact arguments, the rule and reason, the policy version and the session state at the time of the call. The session state comes from the tracker view the policy evaluated, for example "private data seen, untrusted content seen".
+**What the approver sees:** `seki approvals show <id>` prints the exact arguments, the rule and reason, the policy version and the session state at the time of the call. The session state comes from the tracker view the policy evaluated, for example "private data seen, untrusted content seen".
 
 **Session accounting:** the held attempt counts toward the rate window when it is held. On approval, `SessionTracker.commitApproved` makes the call count, spend and taint like an allowed call, without counting a second attempt.
 

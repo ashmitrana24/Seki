@@ -1,6 +1,6 @@
 import type { AddressInfo } from "node:net";
-import type { CompiledPolicy } from "@aaf/policy";
-import type { Store } from "@aaf/store";
+import type { CompiledPolicy } from "@seki/policy";
+import type { Store } from "@seki/store";
 import type { GatewayConfig } from "./config.js";
 import { ArgumentValidator } from "./arguments.js";
 import { createHttpApp } from "./http.js";
@@ -13,6 +13,10 @@ export interface GatewayDeps {
   store: Store;
   policy: CompiledPolicy;
   log?: Logger;
+  /** Bearer token required on GET /metrics (from SEKI_METRICS_TOKEN). Optional. */
+  metricsToken?: string | undefined;
+  /** Clock for idle-session tracking. Tests pass a fake one. */
+  now?: () => number;
 }
 
 export interface Gateway {
@@ -20,6 +24,8 @@ export interface Gateway {
   url: string;
   pool: UpstreamPool;
   registry: ToolRegistry;
+  /** Close sessions idle past server.sessionIdleSeconds now (also runs on a timer). */
+  sweepIdleSessions: () => Promise<void>;
   close: () => Promise<void>;
 }
 
@@ -49,6 +55,8 @@ export async function startGateway(config: GatewayConfig, deps: GatewayDeps): Pr
     policy: deps.policy,
     validator: new ArgumentValidator(),
     log,
+    metricsToken: deps.metricsToken,
+    ...(deps.now === undefined ? {} : { now: deps.now }),
   });
   log.info({ policyVersion: deps.policy.version, mode: deps.policy.mode }, "policy loaded");
   try {
@@ -60,13 +68,24 @@ export async function startGateway(config: GatewayConfig, deps: GatewayDeps): Pr
   const address = http.app.server.address() as AddressInfo;
   const host = address.family === "IPv6" ? `[${address.address}]` : address.address;
 
+  // Operator decisions reach live calls within statusRefreshSeconds. A failed refresh keeps
+  // the last known statuses; with the database down, calls are denied by the audit step.
+  const statusTimer = setInterval(() => {
+    registry.refreshStatuses().catch((err: unknown) => {
+      log.warn({ err }, "tool status refresh failed");
+    });
+  }, config.registry.statusRefreshSeconds * 1000);
+  statusTimer.unref();
+
   let closing: Promise<void> | undefined;
   return {
     url: `http://${host}:${address.port}`,
     pool,
     registry,
+    sweepIdleSessions: http.sweepIdleSessions,
     close: () =>
       (closing ??= (async () => {
+        clearInterval(statusTimer);
         await http.closeSessions();
         await http.app.close();
         await pool.close();

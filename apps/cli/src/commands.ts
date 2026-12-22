@@ -1,5 +1,11 @@
-import { evaluate, type CompiledPolicy, type EvalInput } from "@aaf/policy";
-import type { Approval, ApprovalStatus, Store, ToolDefinitionRecord, ToolStatus } from "@aaf/store";
+import { evaluate, type CompiledPolicy, type EvalInput } from "@seki/policy";
+import type {
+  Approval,
+  ApprovalStatus,
+  Store,
+  ToolDefinitionRecord,
+  ToolStatus,
+} from "@seki/store";
 
 /** Output sink, injectable so commands are testable without capturing stdout. */
 export interface Io {
@@ -58,7 +64,7 @@ export async function agentsToken(store: Store, io: Io, id: string, actor: strin
 export async function agentsList(store: Store, io: Io) {
   const agents = await store.agents.list();
   if (agents.length === 0) {
-    io.out("No agents. Create one with: aaf agents create <id>");
+    io.out("No agents. Create one with: seki agents create <id>");
     return;
   }
   for (const a of agents) {
@@ -155,7 +161,26 @@ export async function toolsDecide(
   io.out(
     `${decision === "approved" ? "Approved" : "Rejected"} ${name} @ ${short(record.definitionHash)}.`,
   );
-  io.out("The gateway applies this on the agent's next tools/list.");
+  io.out("The gateway applies this within a few seconds.");
+}
+
+/** Withdraw approval from a tool. Calls to it are denied (tool_rejected) within seconds. */
+export async function toolsRevoke(store: Store, io: Io, name: string, decidedBy: string) {
+  const revoked = await store.transaction(async (tx) => {
+    const records = await tx.tools.revoke(name, decidedBy);
+    for (const r of records) {
+      await tx.audit.append({
+        kind: "admin",
+        action: "tool.revoke",
+        actor: decidedBy,
+        tool: name,
+        definitionHash: r.definitionHash,
+      });
+    }
+    return records;
+  });
+  io.out(`Revoked ${name} @ ${revoked.map((r) => short(r.definitionHash)).join(", ")}.`);
+  io.out("The gateway applies this within a few seconds.");
 }
 
 const APPROVAL_STATUSES = ["pending", "approved", "denied", "expired", "consumed"];

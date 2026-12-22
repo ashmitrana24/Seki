@@ -1,5 +1,5 @@
-import { hashCanonical } from "@aaf/shared";
-import type { ToolStatus, ToolStore } from "@aaf/store";
+import { hashCanonical } from "@seki/shared";
+import type { ToolStatus, ToolStore } from "@seki/store";
 import { CAPABILITY_LABELS, type CapabilityLabel, type GatewayConfig } from "./config.js";
 import type { Logger } from "./logger.js";
 import type { ProxiedTool } from "./upstreams.js";
@@ -112,6 +112,27 @@ export class ToolRegistry {
     }
     for (const name of Object.keys(this.config.tools)) {
       if (!next.has(name)) this.log.warn({ tool: name }, "config labels a tool no upstream offers");
+    }
+    this.snapshot = next;
+  }
+
+  /**
+   * Re-read the review status of the tools in the snapshot, without asking upstreams. Runs
+   * on a timer, so an operator's approve, reject or revoke reaches calls within seconds
+   * instead of waiting for the agent's next tools/list.
+   */
+  async refreshStatuses(): Promise<void> {
+    const current = this.snapshot;
+    const statuses = await this.store.statuses([...current.keys()]);
+    // A sync may have replaced the snapshot meanwhile; its statuses are newer.
+    if (this.snapshot !== current) return;
+    const next = new Map<string, RegisteredTool>();
+    for (const [name, t] of current) {
+      const status = statuses.get(`${name}@${t.definitionHash}`) ?? t.status;
+      if (status !== t.status) {
+        this.log.info({ tool: name, from: t.status, to: status }, "tool status changed");
+      }
+      next.set(name, status === t.status ? t : { ...t, status });
     }
     this.snapshot = next;
   }

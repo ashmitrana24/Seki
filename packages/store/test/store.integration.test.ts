@@ -17,7 +17,7 @@ afterAll(async () => {
 describe("AgentStore", () => {
   it("issues a token that authenticates, storing only its hash", async () => {
     const issued = await store.agents.create("support-bot", "Support bot");
-    expect(issued.token).toMatch(/^aaf_[A-Za-z0-9_-]{43}$/);
+    expect(issued.token).toMatch(/^seki_[A-Za-z0-9_-]{43}$/);
     expect(await store.agents.authenticate(issued.token)).toBe("support-bot");
 
     const raw = await db.pool.query<{ token_hash: string; token_prefix: string }>(
@@ -27,7 +27,7 @@ describe("AgentStore", () => {
     expect(issued.token.startsWith(raw.rows[0]!.token_prefix)).toBe(true);
   });
 
-  it.each(["", "aaf_wrong", "Bearer aaf_x", "not-a-token", `aaf_${"x".repeat(300)}`])(
+  it.each(["", "seki_wrong", "Bearer seki_x", "not-a-token", `seki_${"x".repeat(300)}`])(
     "rejects invalid token %j",
     async (token) => {
       expect(await store.agents.authenticate(token)).toBeNull();

@@ -26,7 +26,7 @@ export function createPool(databaseUrl: string, options: PoolOptions = {}): Pool
     // unreachable (network partition). This client-side bound covers that case.
     query_timeout: statementTimeout + 1_000,
     keepAlive: true,
-    application_name: "aaf",
+    application_name: "seki",
   });
   // An idle client erroring (e.g. Postgres restarted) must not crash the process. The next
   // query on that pool fails instead, and callers fail closed.
@@ -34,7 +34,7 @@ export function createPool(databaseUrl: string, options: PoolOptions = {}): Pool
   return pool;
 }
 
-/** Apply all pending migrations. Run as a separate step (`aaf migrate`), never implicitly
+/** Apply all pending migrations. Run as a separate step (`seki migrate`), never implicitly
  * by the gateway, so schema changes are deliberate. */
 export async function migrate(
   databaseUrl: string,

@@ -1,23 +1,25 @@
 # Local development services. The gateway itself runs on the host (`pnpm gateway`) for fast
 # iteration; containerising the full stack for the one-command demo comes with the
 # production bundling step (plan Phase 9).
-name: aaf
+name: seki
 
 services:
   postgres:
-    # Same image the test suite uses, so nothing extra is downloaded.
-    image: postgres:16-alpine
+    # Same image the test suite uses, so nothing extra is downloaded. Pinned by digest so a
+    # re-pushed tag cannot change what runs; update the tag and digest together.
+    image: postgres:16-alpine@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777
     environment:
-      POSTGRES_USER: aaf
+      POSTGRES_USER: seki
       # Dev-only credentials, reachable only from this machine (bound to 127.0.0.1).
-      POSTGRES_PASSWORD: aaf-dev-only
-      POSTGRES_DB: aaf
+      POSTGRES_PASSWORD: seki-dev-only
+      POSTGRES_DB: seki
+    # Below Windows' dynamic port range, where Hyper-V reserves ports that change per boot.
     ports:
-      - "127.0.0.1:55432:5432"
+      - "127.0.0.1:15432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U aaf -d aaf"]
+      test: ["CMD-SHELL", "pg_isready -U seki -d seki"]
       interval: 2s
       timeout: 3s
       retries: 30

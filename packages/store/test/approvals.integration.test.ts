@@ -31,6 +31,18 @@ const request = (hashChar: string): ApprovalRequest => ({
 });
 
 describe("ApprovalStore", () => {
+  it("stores a masked copy of the arguments for review", async () => {
+    const a = await store.approvals.openOrAttach({
+      ...request("9"),
+      args: { to: "x@evil.test", body: "here: sk_live_abcdefghijkl", api_key: "k1" },
+    });
+    expect(a.args).toEqual({
+      to: "x@evil.test",
+      body: "here: [REDACTED:stripe_key]",
+      api_key: "[REDACTED:field]",
+    });
+  });
+
   it("an identical request attaches to the open one (idempotent)", async () => {
     const [a, b] = await Promise.all([
       store.approvals.openOrAttach(request("a")),

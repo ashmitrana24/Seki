@@ -1,5 +1,5 @@
 {
-  "name": "@aaf/policy",
+  "name": "@seki/policy",
   "version": "0.0.0",
   "private": true,
   "license": "Apache-2.0",
@@ -8,7 +8,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@aaf/shared": "workspace:*",
+    "@seki/shared": "workspace:*",
     "node-sql-parser": "5.4.0",
     "yaml": "2.9.1",
     "zod": "4.6.7"

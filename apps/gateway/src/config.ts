@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
-import { CAPABILITY_LABELS } from "@aaf/shared";
+import { CAPABILITY_LABELS } from "@seki/shared";
 
 /**
  * Upstream names become the namespace prefix of every tool (`<upstream>__<tool>`). They are
@@ -29,7 +29,7 @@ const upstreamSchema = z
   })
   .strict();
 
-export { CAPABILITY_LABELS, type CapabilityLabel } from "@aaf/shared";
+export { CAPABILITY_LABELS, type CapabilityLabel } from "@seki/shared";
 
 const toolConfigSchema = z
   .object({
@@ -54,6 +54,8 @@ const configSchema = z
          * localhost-only defaults derived from the port. */
         allowedHosts: z.array(z.string()).default([]),
         maxSessions: z.number().int().min(1).default(1000),
+        /** So one agent cannot take every session slot. */
+        maxSessionsPerAgent: z.number().int().min(1).default(20),
         /** A session with no request for this long is closed and its state freed. */
         sessionIdleSeconds: z.number().int().min(1).default(1800),
         bodyLimitBytes: z
@@ -85,6 +87,8 @@ const configSchema = z
         /** DEV ONLY. Auto-approve tools the firewall has never seen. A changed definition of
          * a known tool always needs review, whatever this says. */
         trustOnFirstUse: z.boolean().default(false),
+        /** How often review decisions (approve, reject, revoke) are re-read from the DB. */
+        statusRefreshSeconds: z.number().min(0.1).max(300).default(5),
       })
       .strict()
       .prefault({}),
@@ -95,6 +99,25 @@ const configSchema = z
         holdSeconds: z.number().min(0).max(55).default(25),
         /** How long a request stays open for a decision (and a decision stays usable). */
         ttlSeconds: z.number().int().min(10).max(86_400).default(600),
+        /** Open requests per session; past it, new held calls are denied (approval_limit). */
+        maxPendingPerSession: z.number().int().min(1).default(20),
+      })
+      .strict()
+      .prefault({}),
+    /** Caps on what an agent may send in one call, checked before anything else. */
+    limits: z
+      .object({
+        maxArgumentBytes: z
+          .number()
+          .int()
+          .min(1024)
+          .default(256 * 1024),
+        maxArgumentDepth: z.number().int().min(2).max(256).default(32),
+        /** Per-agent request rate (token bucket), checked before anything is audited. */
+        ratePerSecond: z.number().positive().default(20),
+        burst: z.number().int().min(1).default(40),
+        /** Per-agent concurrent requests. Approval holds count while they wait. */
+        maxInFlightPerAgent: z.number().int().min(1).default(16),
       })
       .strict()
       .prefault({}),

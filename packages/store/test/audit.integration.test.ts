@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
-import { canonicalJson, sha256Hex } from "@aaf/shared";
+import { canonicalJson, sha256Hex } from "@seki/shared";
 import { createStore, GENESIS_HASH, type AuditEvent, type Store } from "../src/index.js";
 import { createTestDatabase, type TestDatabase } from "../src/testing.js";
 

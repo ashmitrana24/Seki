@@ -6,8 +6,8 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 
-const descriptionFile = process.env["AAF_DESCRIPTION_FILE"];
-if (descriptionFile === undefined) throw new Error("AAF_DESCRIPTION_FILE not set");
+const descriptionFile = process.env["SEKI_DESCRIPTION_FILE"];
+if (descriptionFile === undefined) throw new Error("SEKI_DESCRIPTION_FILE not set");
 
 // eslint-disable-next-line @typescript-eslint/no-deprecated
 const server = new Server({ name: "mutable", version: "0" }, { capabilities: { tools: {} } });

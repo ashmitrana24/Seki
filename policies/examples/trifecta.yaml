@@ -1,5 +1,6 @@
-# Use case: the lethal trifecta. An assistant may use all its tools, but once a session has
-# seen private data AND untrusted content, nothing may leave the company.
+# Use case: the lethal trifecta. An assistant may use all its tools, but once it has seen
+# private data AND untrusted content (this session, or any session in the last 30 minutes),
+# nothing may leave the company.
 version: 1
 
 agents:
@@ -8,10 +9,10 @@ agents:
 
 rules:
   - id: trifecta
-    description: Private data and untrusted content are both in this session; no external sends.
+    description: The agent has seen both private data and untrusted content; no external sends.
     effect: deny
     match: { labels_any: [sends_external] }
     when:
-      session.private_data_seen: { eq: true }
-      session.untrusted_content_seen: { eq: true }
+      agent.private_data_seen: { eq: true }
+      agent.untrusted_content_seen: { eq: true }
       args.to: { not_domain_in: [acme.test] }

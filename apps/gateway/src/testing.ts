@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
-import { compilePolicy, type CompiledPolicy } from "@aaf/policy";
-import { createStore, type Store } from "@aaf/store";
-import { createTestDatabase, type TestDatabase } from "@aaf/store/testing";
+import { compilePolicy, type CompiledPolicy } from "@seki/policy";
+import { createStore, type Store } from "@seki/store";
+import { createTestDatabase, type TestDatabase } from "@seki/store/testing";
 import { parseConfig, type GatewayConfig } from "./config.js";
 import { startGateway, type Gateway } from "./gateway.js";
 import { createLogger } from "./logger.js";
@@ -13,17 +13,25 @@ export interface TestGatewayOptions {
   /** Where the mock email server appends "sent" mail. */
   outboxPath: string;
   trustOnFirstUse?: boolean;
+  /** Default 5 s; tests of operator decisions use a short interval. */
+  statusRefreshSeconds?: number;
   tools?: GatewayConfig["tools"];
   /** Extra upstreams (raw config objects), e.g. test fixture servers. */
   extraUpstreams?: unknown[];
   /** Default: allow everything, so a test sees plain proxying. */
   policy?: CompiledPolicy;
   /** Default: a 0.5 s hold, so tests that wait for a human stay fast. */
-  approvals?: { holdSeconds?: number; ttlSeconds?: number };
+  approvals?: { holdSeconds?: number; ttlSeconds?: number; maxPendingPerSession?: number };
   /** Id of the agent whose token is returned. Default `test-agent`. */
   agentId?: string;
   /** Extra `server` settings, e.g. a short sessionIdleSeconds. */
   server?: Record<string, unknown>;
+  /** Clock for idle-session tracking. */
+  now?: () => number;
+  /** Bearer token required on /metrics. */
+  metricsToken?: string;
+  /** `limits` settings. Default: per-agent rate limits high enough for benchmarks. */
+  limits?: Record<string, unknown>;
 }
 
 const ALLOW_ALL = compilePolicy({ version: 1, rules: [{ id: "allow-all", effect: "allow" }] });
@@ -46,7 +54,7 @@ export function mockUpstreams(outboxPath: string): unknown[] {
       name: "email",
       command: "node",
       args: ["--import", "tsx", "servers/mock-email/src/main.ts"],
-      env: { AAF_OUTBOX_PATH: outboxPath },
+      env: { SEKI_OUTBOX_PATH: outboxPath },
     },
     { name: "files", command: "node", args: ["--import", "tsx", "servers/mock-files/src/main.ts"] },
   ];
@@ -63,8 +71,19 @@ export async function startTestGateway(options: TestGatewayOptions): Promise<Tes
         server: { port: 0, ...options.server },
         // Only main.ts reads this path; tests pass the compiled policy directly.
         policy: "policies/demo.yaml",
-        registry: { trustOnFirstUse: options.trustOnFirstUse ?? true },
+        registry: {
+          trustOnFirstUse: options.trustOnFirstUse ?? true,
+          ...(options.statusRefreshSeconds === undefined
+            ? {}
+            : { statusRefreshSeconds: options.statusRefreshSeconds }),
+        },
         approvals: { holdSeconds: 0.5, ttlSeconds: 60, ...options.approvals },
+        limits: {
+          ratePerSecond: 10_000,
+          burst: 10_000,
+          maxInFlightPerAgent: 1000,
+          ...options.limits,
+        },
         tools: options.tools ?? {},
         upstreams: [...mockUpstreams(options.outboxPath), ...(options.extraUpstreams ?? [])],
       },
@@ -74,6 +93,8 @@ export async function startTestGateway(options: TestGatewayOptions): Promise<Tes
       store,
       policy: options.policy ?? ALLOW_ALL,
       log: createLogger({ level: "silent" }),
+      metricsToken: options.metricsToken,
+      ...(options.now === undefined ? {} : { now: options.now }),
     });
     return {
       gateway,

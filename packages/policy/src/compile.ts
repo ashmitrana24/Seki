@@ -1,6 +1,6 @@
 import { posix } from "node:path";
 import { parse as parseYaml } from "yaml";
-import { hashCanonical, type CapabilityLabel } from "@aaf/shared";
+import { hashCanonical, type CapabilityLabel } from "@seki/shared";
 import type { RedactSpec } from "./redact.js";
 import { policySchema, type ConditionSpec, type Effect, type PolicySpec } from "./schema.js";
 import type { CompiledSql } from "./sql.js";
