@@ -98,6 +98,18 @@ const configSchema = z
       })
       .strict()
       .prefault({}),
+    /** Caps on what an agent may send in one call, checked before anything else. */
+    limits: z
+      .object({
+        maxArgumentBytes: z
+          .number()
+          .int()
+          .min(1024)
+          .default(256 * 1024),
+        maxArgumentDepth: z.number().int().min(2).max(256).default(32),
+      })
+      .strict()
+      .prefault({}),
     /** Policy file (YAML), relative to this config file. */
     policy: z.string().min(1),
     /** Labels per namespaced tool. Unlisted tools get every label (treated as high risk). */

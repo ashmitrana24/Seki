@@ -60,4 +60,15 @@ describe("redactResult", () => {
     );
     expect(count).toBe(0);
   });
+
+  it("redacts 1 MB of local-part characters with no @ in linear time (ReDoS regression)", () => {
+    const text = "a".repeat(1_000_000);
+    const started = performance.now();
+    const { count } = redactResult(
+      { content: [{ type: "text", text }] },
+      spec({ patterns: ["email"] }),
+    );
+    expect(count).toBe(0);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
 });

@@ -14,7 +14,10 @@ export interface ToolResultLike {
   structuredContent?: unknown;
 }
 
-const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+// The lookbehind makes a match start only where a run of local-part characters starts.
+// Without it, a long run with no "@" is rescanned from every position (quadratic).
+const EMAIL =
+  /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 
 /**
  * Redact a tool result before the agent sees it (`allow_with_redaction`). Pure: returns a

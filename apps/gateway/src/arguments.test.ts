@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ArgumentValidator, closeObjects } from "./arguments.js";
+import { ArgumentValidator, checkArgumentLimits, closeObjects } from "./arguments.js";
 
 describe("closeObjects", () => {
   it("closes object nodes recursively, but respects explicit additionalProperties", () => {
@@ -75,5 +75,32 @@ describe("ArgumentValidator", () => {
     const result = new ArgumentValidator().check("h4", { type: "no-such-type" }, {});
     expect(result.ok).toBe(false);
     expect(!result.ok && result.error).toContain("tool input schema is invalid");
+  });
+});
+
+describe("checkArgumentLimits", () => {
+  const limits = { maxArgumentBytes: 1024, maxArgumentDepth: 8 };
+  const nested = (depth: number): unknown => {
+    let v: unknown = "leaf";
+    for (let i = 0; i < depth; i++) v = { v };
+    return v;
+  };
+
+  it("accepts arguments within both limits", () => {
+    expect(checkArgumentLimits({ a: nested(6), b: [1, 2] }, limits)).toEqual({ ok: true });
+    expect(checkArgumentLimits(undefined, limits)).toEqual({ ok: true });
+  });
+
+  it("rejects nesting past the depth limit, even far too deep to recurse", () => {
+    expect(checkArgumentLimits({ a: nested(8) }, limits)).toMatchObject({ ok: false });
+    expect(checkArgumentLimits(nested(500_000), limits)).toMatchObject({
+      ok: false,
+      error: "arguments are nested deeper than 8",
+    });
+  });
+
+  it("rejects arguments past the size limit, counted in UTF-8 bytes", () => {
+    expect(checkArgumentLimits({ s: "x".repeat(1100) }, limits)).toMatchObject({ ok: false });
+    expect(checkArgumentLimits({ s: "é".repeat(600) }, limits)).toMatchObject({ ok: false });
   });
 });

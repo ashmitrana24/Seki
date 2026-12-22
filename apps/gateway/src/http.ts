@@ -206,6 +206,7 @@ export function createHttpApp({ config, pool, registry, store, policy, validator
         tracker,
         store,
         approvals: config.approvals,
+        limits: config.limits,
         log,
         metrics,
         agentId: owner,

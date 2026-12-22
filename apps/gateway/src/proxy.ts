@@ -15,7 +15,7 @@ import { evaluate, redactResult, type CompiledPolicy } from "@seki/policy";
 import { hashCanonical } from "@seki/shared";
 import type { AuditRecord, Store } from "@seki/store";
 import { holdForDecision } from "./approval-flow.js";
-import type { ArgumentValidator } from "./arguments.js";
+import { checkArgumentLimits, type ArgumentValidator } from "./arguments.js";
 import type { GatewayConfig } from "./config.js";
 import type { SessionTracker } from "./session-state.js";
 import { DENIAL_META_KEY, denied } from "./denial.js";
@@ -32,6 +32,7 @@ export interface ProxyContext {
   tracker: SessionTracker;
   store: Store;
   approvals: GatewayConfig["approvals"];
+  limits: GatewayConfig["limits"];
   log: Logger;
   metrics: Metrics;
   /** Authenticated agent that owns this session. */
@@ -104,18 +105,21 @@ async function handleCall(
   const { name, arguments: args } = request.params;
   const sessionId = ctx.sessionId();
   if (sessionId === undefined) throw new McpError(ErrorCode.InternalError, "No session");
+  // Registered names are at most ~100 characters. Longer ones are agent noise: keep logs
+  // and audit rows from carrying up to a whole request body of it.
+  const toolLabel = name.length > MAX_TOOL_NAME ? `${name.slice(0, MAX_TOOL_NAME)}…` : name;
   const log = ctx.log.child({
     callId,
     agentId: ctx.agentId,
     sessionId,
-    tool: name,
+    tool: toolLabel,
     // Argument VALUES may hold private data; log only their names.
     argKeys: args === undefined ? [] : Object.keys(args).sort(),
   });
 
   // FR9: every call leaves a decision record, and every call that gets past the decision
   // a result record. Returns false if the record could not be written.
-  const call = { callId, sessionId, agentId: ctx.agentId, tool: name };
+  const call = { callId, sessionId, agentId: ctx.agentId, tool: toolLabel };
   const audit = async (record: AuditRecord): Promise<boolean> => {
     try {
       await ctx.store.transaction((tx) => tx.audit.append({ ...call, ...record }));
@@ -129,12 +133,19 @@ async function handleCall(
   const auditResult = (outcome: string, details: { approvalId?: string; redacted?: number } = {}) =>
     audit({ kind: "result", outcome, latencyMs: elapsed(started), ...details });
 
+  const limited = checkArgumentLimits(args, ctx.limits);
+  if (!limited.ok) {
+    log.warn({ outcome: "denied", code: "invalid_arguments", error: limited.error }, "tools/call");
+    await audit({ kind: "decision", effect: "deny", code: "invalid_arguments" });
+    return denied("invalid_arguments", limited.error, callId);
+  }
+
   const registered = ctx.registry.get(name);
   if (registered === undefined) {
     log.info({ outcome: "unknown_tool" }, "tools/call");
     await audit({ kind: "decision", effect: "deny", code: "unknown_tool" });
     // Same code the SDK's own McpServer uses for an unknown tool.
-    throw new McpError(ErrorCode.InvalidParams, `Tool ${name} not found`);
+    throw new McpError(ErrorCode.InvalidParams, `Tool ${toolLabel} not found`);
   }
   if (registered.status !== "approved") {
     const code = registered.status === "rejected" ? "tool_rejected" : "tool_not_approved";
@@ -365,6 +376,8 @@ async function handleCall(
     throw new McpError(ErrorCode.InternalError, message);
   }
 }
+
+const MAX_TOOL_NAME = 128;
 
 /** Errors the SDK raises on our side of the connection (the upstream died or went silent),
  * not answers from the upstream. They are failures, not errors to pass through. */

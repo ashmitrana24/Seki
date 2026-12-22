@@ -47,4 +47,28 @@ describe("maskSecrets", () => {
     const input = { path: "/home/alice/notes/todo.md", n: 3, ok: true, none: null, list: ["a"] };
     expect(maskSecrets(input)).toEqual({ value: input, count: 0 });
   });
+
+  it("still finds a secret assignment inside a non-secret one, and needs a value", () => {
+    expect(maskSecrets("FOO=API_KEY=abc123 x").value).toBe(
+      "FOO=API_KEY=[REDACTED:secret_assignment] x",
+    );
+    expect(maskSecrets("API_KEY= next").value).toBe("API_KEY= next");
+  });
+
+  it("masks a private key block only when it has an END line", () => {
+    const pem = "-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----";
+    expect(maskSecrets(`a ${pem} b`).value).toBe("a [REDACTED:private_key] b");
+    expect(maskSecrets("-----BEGIN PRIVATE KEY-----\nabc").count).toBe(0);
+  });
+
+  // ReDoS regression: masking runs on agent input before a call is judged.
+  it.each([
+    ["repeated secret words", "KEY".repeat(350_000)],
+    ["unterminated key headers", "-----BEGIN PRIVATE KEY-----".repeat(40_000)],
+    ["one long word", "A".repeat(1_000_000)],
+  ])("masks 1 MB of %s in linear time", (_name, input) => {
+    const started = performance.now();
+    maskSecrets({ body: input });
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
 });

@@ -215,3 +215,49 @@ describe("tool pinning (FR7) without trust-on-first-use", () => {
     expect(denialCode(result)).toBe("tool_rejected");
   });
 });
+
+describe("input limits", () => {
+  let dir: string;
+  let tg: TestGateway;
+  let client: Client;
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "seki-limits-"));
+    tg = await startTestGateway({
+      adminDatabaseUrl: inject("adminDatabaseUrl"),
+      outboxPath: join(dir, "outbox.jsonl"),
+    });
+    client = await connect(tg.url, tg.token);
+  });
+
+  afterAll(async () => {
+    await client.close();
+    await tg.close();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("denies over-deep and oversized arguments before anything else runs", async () => {
+    let deep: unknown = "x";
+    for (let i = 0; i < 100; i++) deep = { deep };
+    const tooDeep = (await client.callTool({
+      name: "files__list_files",
+      arguments: { dir: ".", deep },
+    })) as CallToolResult;
+    expect(denialCode(tooDeep)).toBe("invalid_arguments");
+
+    const tooBig = (await client.callTool({
+      name: "files__list_files",
+      arguments: { dir: "x".repeat(300 * 1024) },
+    })) as CallToolResult;
+    expect(denialCode(tooBig)).toBe("invalid_arguments");
+  });
+
+  it("truncates an agent-chosen tool name before it reaches the audit log", async () => {
+    const name = `no_such__${"t".repeat(10_000)}`;
+    await expect(client.callTool({ name, arguments: {} })).rejects.toThrow(/not found/);
+    const { rows } = await tg.db.pool.query<{ tool: string }>(
+      "SELECT body::jsonb->>'tool' AS tool FROM audit_events ORDER BY seq DESC LIMIT 1",
+    );
+    expect(rows[0]?.tool.length).toBeLessThanOrEqual(129);
+  });
+});
