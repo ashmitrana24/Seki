@@ -1,0 +1,12 @@
+**/node_modules
+**/dist
+**/coverage
+.git
+.data
+.env
+.env.*
+docs
+brand
+# The site is not built into the image, but its manifest keeps the lockfile matching.
+apps/web/*
+!apps/web/package.json

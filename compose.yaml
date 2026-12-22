@@ -1,6 +1,5 @@
 # Local development services. The gateway itself runs on the host (`pnpm gateway`) for fast
-# iteration; containerising the full stack for the one-command demo comes with the
-# production bundling step (plan Phase 9).
+# iteration. The full containerised stack is the one-command demo in compose.demo.yaml.
 name: seki
 
 services:
