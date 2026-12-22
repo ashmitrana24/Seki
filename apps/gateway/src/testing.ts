@@ -32,6 +32,8 @@ export interface TestGatewayOptions {
   metricsToken?: string;
   /** `limits` settings. Default: per-agent rate limits high enough for benchmarks. */
   limits?: Record<string, unknown>;
+  /** `admin` settings; the admin API is off without them. Port 0 picks a free port. */
+  admin?: Record<string, unknown>;
 }
 
 const ALLOW_ALL = compilePolicy({ version: 1, rules: [{ id: "allow-all", effect: "allow" }] });
@@ -85,6 +87,7 @@ export async function startTestGateway(options: TestGatewayOptions): Promise<Tes
           ...options.limits,
         },
         tools: options.tools ?? {},
+        ...(options.admin === undefined ? {} : { admin: { port: 0, ...options.admin } }),
         upstreams: [...mockUpstreams(options.outboxPath), ...(options.extraUpstreams ?? [])],
       },
       REPO_ROOT,

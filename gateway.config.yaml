@@ -7,6 +7,13 @@ server:
 
 policy: policies/demo.yaml
 
+# Admin API for the dashboard (ADR 0019, 0020). Remove this block to turn it off. Sign in
+# with a token from `pnpm seki operators create <id>`.
+admin:
+  host: 127.0.0.1
+  port: 8788
+  allowedOrigins: ["http://localhost:3001"]
+
 registry:
   # Every new tool waits for `pnpm seki tools approve <tool>` before agents can see or call
   # it. Setting this to true auto-approves tools the firewall has never seen (local

@@ -23,6 +23,8 @@ export type ChainCheck =
   | { ok: false; count: number; seq: string; reason: string };
 
 export const GENESIS_HASH = "0".repeat(64);
+/** NOTIFY channel announcing committed audit events. */
+export const AUDIT_CHANNEL = "seki_audit";
 
 /** Serialises appends across all gateway and CLI processes ("seki_" as an int). */
 const APPEND_LOCK = 0x6161665f;
@@ -32,9 +34,14 @@ const PAGE = 500;
 export class AuditReader {
   constructor(protected readonly db: Queryable) {}
 
-  /** Events in chain order, read in pages so a large log is never held in memory. */
-  async *events(filter: { sessionId?: string } = {}): AsyncGenerator<AuditEvent> {
-    let after = "0";
+  /**
+   * Events in chain order, read in pages so a large log is never held in memory. `afterSeq`
+   * starts after that event (a cursor for live readers).
+   */
+  async *events(
+    filter: { sessionId?: string; afterSeq?: string } = {},
+  ): AsyncGenerator<AuditEvent> {
+    let after = filter.afterSeq ?? "0";
     for (;;) {
       const result = await this.db.query<{
         seq: string;
@@ -54,6 +61,15 @@ export class AuditReader {
       if (last === undefined || result.rows.length < PAGE) return;
       after = last.seq;
     }
+  }
+
+  /** The cursor after which the newest `count` events lie ("0" if there are fewer). */
+  async cursorForLast(count: number): Promise<string> {
+    const result = await this.db.query<{ seq: string }>(
+      "SELECT seq FROM audit_events ORDER BY seq DESC OFFSET $1 LIMIT 1",
+      [count],
+    );
+    return result.rows[0]?.seq ?? "0";
   }
 
   /**
@@ -103,5 +119,8 @@ export class AuditWriter extends AuditReader {
          FROM (SELECT COALESCE((SELECT hash FROM audit_events ORDER BY seq DESC LIMIT 1), $2) AS hash) head`,
       [body, GENESIS_HASH],
     );
+    // Live readers wake on this. Postgres delivers it at COMMIT and drops it on ROLLBACK, so
+    // only committed events are announced. Readers then fetch by seq; the payload is empty.
+    await this.db.query("SELECT pg_notify($1, '')", [AUDIT_CHANNEL]);
   }
 }

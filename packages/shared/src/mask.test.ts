@@ -31,6 +31,13 @@ describe("maskSecrets", () => {
     expect(maskSecrets(input).value).toBe(expected);
   });
 
+  it("masks both agent and operator Seki tokens", () => {
+    const body = "A".repeat(43);
+    expect(maskSecrets(`agent seki_${body} op seki_op_${body}`).value).toBe(
+      "agent [REDACTED:seki_token] op [REDACTED:seki_token]",
+    );
+  });
+
   it("masks values under secret-sounding keys, at any depth", () => {
     const { value, count } = maskSecrets({
       user: "bob",

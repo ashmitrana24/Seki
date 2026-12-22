@@ -2,6 +2,7 @@ import type { AddressInfo } from "node:net";
 import type { CompiledPolicy } from "@seki/policy";
 import type { Store } from "@seki/store";
 import type { GatewayConfig } from "./config.js";
+import { startAdmin, type AdminServer } from "./admin.js";
 import { ArgumentValidator } from "./arguments.js";
 import { createHttpApp } from "./http.js";
 import { createLogger, type Logger } from "./logger.js";
@@ -22,6 +23,8 @@ export interface GatewayDeps {
 export interface Gateway {
   /** Base URL actually bound, e.g. http://127.0.0.1:8787 (port 0 picks a free port). */
   url: string;
+  /** Base URL of the admin API, if `admin` is configured. */
+  adminUrl: string | undefined;
   pool: UpstreamPool;
   registry: ToolRegistry;
   /** Close sessions idle past server.sessionIdleSeconds now (also runs on a timer). */
@@ -65,6 +68,21 @@ export async function startGateway(config: GatewayConfig, deps: GatewayDeps): Pr
     await pool.close();
     throw err;
   }
+  let admin: AdminServer | undefined;
+  if (config.admin !== undefined) {
+    try {
+      admin = await startAdmin({
+        config: config.admin,
+        store: deps.store,
+        log,
+        liveSessions: http.liveSessions,
+      });
+    } catch (err) {
+      await http.app.close();
+      await pool.close();
+      throw err;
+    }
+  }
   const address = http.app.server.address() as AddressInfo;
   const host = address.family === "IPv6" ? `[${address.address}]` : address.address;
 
@@ -80,12 +98,14 @@ export async function startGateway(config: GatewayConfig, deps: GatewayDeps): Pr
   let closing: Promise<void> | undefined;
   return {
     url: `http://${host}:${address.port}`,
+    adminUrl: admin?.url,
     pool,
     registry,
     sweepIdleSessions: http.sweepIdleSessions,
     close: () =>
       (closing ??= (async () => {
         clearInterval(statusTimer);
+        await admin?.close();
         await http.closeSessions();
         await http.app.close();
         await pool.close();
