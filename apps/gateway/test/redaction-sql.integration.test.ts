@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { loadPolicy } from "@aaf/policy";
+import { loadPolicy } from "@seki/policy";
 import { DENIAL_META_KEY } from "../src/denial.js";
 import { REPO_ROOT, startTestGateway, type TestGateway } from "../src/testing.js";
 
@@ -42,7 +42,7 @@ async function gateway(dir: string, agentId: string, policy: string): Promise<Te
         name: "payments",
         command: "node",
         args: ["--import", "tsx", "servers/mock-payments/src/main.ts"],
-        env: { AAF_LEDGER_PATH: join(dir, "ledger.jsonl") },
+        env: { SEKI_LEDGER_PATH: join(dir, "ledger.jsonl") },
       },
     ],
   });
@@ -64,7 +64,7 @@ describe("SQL rule and result redaction (policies/examples/select-only.yaml)", (
   let tg: TestGateway;
 
   beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), "aaf-sql-"));
+    dir = await mkdtemp(join(tmpdir(), "seki-sql-"));
     tg = await gateway(dir, "analyst", "select-only.yaml");
   });
 
@@ -130,7 +130,7 @@ describe("refund limits (policies/examples/payments-limit.yaml)", () => {
       .length;
 
   beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), "aaf-payments-"));
+    dir = await mkdtemp(join(tmpdir(), "seki-payments-"));
     tg = await gateway(dir, "refund-bot", "payments-limit.yaml");
   });
 

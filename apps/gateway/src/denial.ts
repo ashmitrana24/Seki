@@ -14,7 +14,7 @@ export type DenialCode =
   | "agent_revoked"
   | "audit_unavailable";
 
-export const DENIAL_META_KEY = "aaf/decision";
+export const DENIAL_META_KEY = "seki/decision";
 
 /**
  * A blocked call is returned as a tool result with `isError: true`, not a protocol error.

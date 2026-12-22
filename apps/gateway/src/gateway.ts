@@ -1,6 +1,6 @@
 import type { AddressInfo } from "node:net";
-import type { CompiledPolicy } from "@aaf/policy";
-import type { Store } from "@aaf/store";
+import type { CompiledPolicy } from "@seki/policy";
+import type { Store } from "@seki/store";
 import type { GatewayConfig } from "./config.js";
 import { ArgumentValidator } from "./arguments.js";
 import { createHttpApp } from "./http.js";

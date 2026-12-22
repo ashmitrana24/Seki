@@ -11,9 +11,9 @@ import {
   ListToolsRequestSchema,
   McpError,
 } from "@modelcontextprotocol/sdk/types.js";
-import { evaluate, redactResult, type CompiledPolicy } from "@aaf/policy";
-import { hashCanonical } from "@aaf/shared";
-import type { AuditRecord, Store } from "@aaf/store";
+import { evaluate, redactResult, type CompiledPolicy } from "@seki/policy";
+import { hashCanonical } from "@seki/shared";
+import type { AuditRecord, Store } from "@seki/store";
 import { holdForDecision } from "./approval-flow.js";
 import type { ArgumentValidator } from "./arguments.js";
 import type { GatewayConfig } from "./config.js";
@@ -203,7 +203,7 @@ async function handleCall(
 
   // The decision is on record before anything acts on it; if it cannot be recorded, the
   // call does not run (fail closed). The tracker already counted it, which only errs on
-  // the strict side. `input` is exactly what the policy saw, so `aaf replay` can re-run it.
+  // the strict side. `input` is exactly what the policy saw, so `seki replay` can re-run it.
   const recorded = await audit({
     kind: "decision",
     effect: decision.effect,

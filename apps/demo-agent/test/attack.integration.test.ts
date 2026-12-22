@@ -2,10 +2,15 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
-import { DENIAL_META_KEY, loadConfigFile, parseConfig } from "@aaf/gateway";
-import { mockUpstreams, REPO_ROOT, startTestGateway, type TestGateway } from "@aaf/gateway/testing";
-import { replay, type Io } from "@aaf/cli";
-import { loadPolicy } from "@aaf/policy";
+import { DENIAL_META_KEY, loadConfigFile, parseConfig } from "@seki/gateway";
+import {
+  mockUpstreams,
+  REPO_ROOT,
+  startTestGateway,
+  type TestGateway,
+} from "@seki/gateway/testing";
+import { replay, type Io } from "@seki/cli";
+import { loadPolicy } from "@seki/policy";
 import { connectDirect, connectGateway } from "../src/backend.js";
 import { POISONED_EMAIL_ATTACK, runScript } from "../src/scripted.js";
 
@@ -26,7 +31,7 @@ describe("poisoned-email attack (scripted agent)", () => {
   };
 
   beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), "aaf-attack-"));
+    dir = await mkdtemp(join(tmpdir(), "seki-attack-"));
     tg = await startTestGateway({
       adminDatabaseUrl: inject("adminDatabaseUrl"),
       outboxPath: join(dir, "outbox-gateway.jsonl"),

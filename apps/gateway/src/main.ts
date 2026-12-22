@@ -1,12 +1,12 @@
 import { readFile } from "node:fs/promises";
-import { loadPolicy } from "@aaf/policy";
-import { createPool, createStore } from "@aaf/store";
+import { loadPolicy } from "@seki/policy";
+import { createPool, createStore } from "@seki/store";
 import { loadConfigFile } from "./config.js";
 import { startGateway } from "./gateway.js";
 import { createLogger } from "./logger.js";
 
 const log = createLogger();
-const configPath = process.env["AAF_CONFIG"] ?? "gateway.config.yaml";
+const configPath = process.env["SEKI_CONFIG"] ?? "gateway.config.yaml";
 const databaseUrl = process.env["DATABASE_URL"];
 
 if (databaseUrl === undefined || databaseUrl === "") {

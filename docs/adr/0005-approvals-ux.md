@@ -9,7 +9,7 @@ Risky calls pause for a human (FR6). The approver needs the tool, exact argument
 
 ## Decision
 
-Build the `aaf approvals list|show|approve|deny` CLI first. Add a minimal server-rendered approval page in the hardening phase. A full frontend (landing page with animations, plus a web approval and audit UI) comes in a later phase (see the plan).
+Build the `seki approvals list|show|approve|deny` CLI first. Add a minimal server-rendered approval page in the hardening phase. A full frontend (landing page with animations, plus a web approval and audit UI) comes in a later phase (see the plan).
 
 Mechanics: the paused `tools/call` is held open until the approval resolves or times out (default 120 s, then deny). An approval is bound to `sha256(session, tool, canonical args)` and consumed exactly once via an atomic `UPDATE ... RETURNING`.
 

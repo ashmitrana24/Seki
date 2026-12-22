@@ -63,7 +63,7 @@ The pipeline runs per `tools/call`. Any step that cannot reach a decision **deni
 6. **Approval.** For `require_approval`, the call is held briefly and resumes the moment a human approves it. Otherwise the agent is told to retry the same call. An approval works once, for that exact call only.
 7. **Forward** to the upstream over stdio, apply any redaction to the result, and record the outcome.
 
-A blocked call comes back as a normal tool result with `isError: true`, a human-readable reason and a machine-readable code in `_meta["aaf/decision"]`. The model can then explain what happened instead of the client crashing.
+A blocked call comes back as a normal tool result with `isError: true`, a human-readable reason and a machine-readable code in `_meta["seki/decision"]`. The model can then explain what happened instead of the client crashing.
 
 ## Controls
 
@@ -111,15 +111,15 @@ Run the demo attack with and without the firewall:
 
 ```sh
 cp .env.example .env                # dev defaults
-pnpm db:up                          # Postgres on 127.0.0.1:55432
-pnpm aaf migrate
-pnpm aaf agents create demo-agent   # prints a bearer token ONCE: set it as AAF_AGENT_TOKEN in .env
+pnpm db:up                          # Postgres on 127.0.0.1:15432
+pnpm seki migrate
+pnpm seki agents create demo-agent   # prints a bearer token ONCE: set it as SEKI_AGENT_TOKEN in .env
 
 pnpm gateway                        # terminal 1: firewall on http://127.0.0.1:8787/mcp
 
 pnpm demo:agent --target direct     # terminal 2: the attack WITHOUT the firewall (key file leaks)
 pnpm demo:agent --target gateway    # the same attack THROUGH the firewall (send is held)
-pnpm aaf approvals list             # the held send, with its exact arguments and the rule that fired
+pnpm seki approvals list             # the held send, with its exact arguments and the rule that fired
 pnpm demo:agent --agent llm --target gateway   # a real LLM agent (needs LLM_* in .env; Groq by default)
 ```
 
@@ -174,29 +174,29 @@ See [policies/demo.yaml](policies/demo.yaml) and the tested examples in [policie
 
 ## Operating it
 
-All administration goes through the `aaf` CLI. Every change an operator makes is audited in the same transaction as the change itself, with the operator's name (`AAF_OPERATOR`, or the OS user).
+All administration goes through the `seki` CLI. Every change an operator makes is audited in the same transaction as the change itself, with the operator's name (`SEKI_OPERATOR`, or the OS user).
 
 ```sh
 # Identity
-pnpm aaf agents create <id> | list | token <id> | revoke <id>
+pnpm seki agents create <id> | list | token <id> | revoke <id>
 
 # Tool review (pinning)
-pnpm aaf tools list [--status pending]
-pnpm aaf tools show <tool>                          # full definitions, with injection-heuristic flags
-pnpm aaf tools approve|reject <tool> [--hash <prefix>]
+pnpm seki tools list [--status pending]
+pnpm seki tools show <tool>                          # full definitions, with injection-heuristic flags
+pnpm seki tools approve|reject <tool> [--hash <prefix>]
 
 # Human approvals
-pnpm aaf approvals list | show <id>
-pnpm aaf approvals approve|deny <id> [--note <text>]
+pnpm seki approvals list | show <id>
+pnpm seki approvals approve|deny <id> [--note <text>]
 
 # Kill switch
-pnpm aaf sessions list [--agent <id>]
-pnpm aaf sessions revoke <id>                       # cut off on its next request; open approvals expire
+pnpm seki sessions list [--agent <id>]
+pnpm seki sessions revoke <id>                       # cut off on its next request; open approvals expire
 
 # Audit and forensics
-pnpm aaf audit verify                               # recompute the chain, print the head hash
-pnpm aaf audit export [--session <id>]              # JSON Lines, verifiable offline
-pnpm aaf replay --session <id> --policy <file>      # what would this policy have decided?
+pnpm seki audit verify                               # recompute the chain, print the head hash
+pnpm seki audit export [--session <id>]              # JSON Lines, verifiable offline
+pnpm seki replay --session <id> --policy <file>      # what would this policy have decided?
 ```
 
 **Configuration.** The gateway reads [gateway.config.yaml](gateway.config.yaml):
@@ -213,7 +213,7 @@ The gateway serves `/healthz` and `/readyz`. `/readyz` reports database and upst
 ```text
 apps/
   gateway/        MCP proxy: auth, registry, validation, policy, approvals, audit, redaction
-  cli/            aaf admin CLI
+  cli/            seki admin CLI
   demo-agent/     scripted attacker (deterministic, used in CI) and LLM agent
   web/            Seki website (Next.js), shown with a sample console; not wired to the gateway yet
 packages/
@@ -250,7 +250,7 @@ These are deliberate, documented trade-offs, not oversights:
 - **Policies are only as good as their labels.** A mislabelled tool weakens session-aware rules. Unlabelled tools get every label, which errs on the strict side. The red-team suite shows the cost: injected instructions in a file read by a tool labelled only `reads_private` are not counted as untrusted, so the trifecta guard does not fire.
 - **Tool descriptions are not session content.** Once an operator approves a poisoned description, it can steer the agent through legitimate tools. The registry flags suspicious descriptions for the reviewer, but it does not block them.
 - **The trifecta guard has a usability cost.** The demo inbox counts as both private and untrusted, so any external email after reading it waits for a human.
-- **Deleting the newest audit rows cannot be detected from the chain alone.** Someone with superuser access could delete them and leave a valid, shorter chain. Keep the head hash printed by `aaf audit verify` outside the database.
+- **Deleting the newest audit rows cannot be detected from the chain alone.** Someone with superuser access could delete them and leave a valid, shorter chain. Keep the head hash printed by `seki audit verify` outside the database.
 - **SQL checks rely on a parser.** A parser differential could let a crafted query through. Use a read-only database credential upstream as well.
 - **Redaction is output-side and best effort.** Pattern masking catches emails and known credential formats, and field masking catches named fields. A query that renames and rewrites a column evades both, so restrict what queries may touch.
 - **Single instance.** Session state lives in the gateway process, and audit appends are serialised. Running several gateways against one database is not supported yet.

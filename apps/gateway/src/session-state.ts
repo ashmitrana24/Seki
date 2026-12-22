@@ -1,4 +1,4 @@
-import type { CapabilityLabel } from "@aaf/shared";
+import type { CapabilityLabel } from "@seki/shared";
 
 const WINDOW_MS = 60_000;
 

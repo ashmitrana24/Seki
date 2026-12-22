@@ -3,8 +3,8 @@ import type { AddressInfo } from "node:net";
 import Fastify, { type FastifyReply, type FastifyRequest } from "fastify";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
-import type { CompiledPolicy } from "@aaf/policy";
-import { ping, type Store } from "@aaf/store";
+import type { CompiledPolicy } from "@seki/policy";
+import { ping, type Store } from "@seki/store";
 import type { ArgumentValidator } from "./arguments.js";
 import { SessionTracker } from "./session-state.js";
 import type { GatewayConfig } from "./config.js";
@@ -123,7 +123,7 @@ export function createHttpApp({ config, pool, registry, store, policy, validator
     //    next request, even mid-session.
     const token = bearerToken(req.headers.authorization);
     if (token === null) {
-      void reply.header("www-authenticate", 'Bearer realm="aaf"');
+      void reply.header("www-authenticate", 'Bearer realm="seki"');
       return sendJsonRpcError(reply, 401, -32000, "Unauthorized: bearer token required");
     }
     let agentId: string | null;
@@ -135,7 +135,7 @@ export function createHttpApp({ config, pool, registry, store, policy, validator
       return sendJsonRpcError(reply, 503, -32000, "Authentication unavailable");
     }
     if (agentId === null) {
-      void reply.header("www-authenticate", 'Bearer realm="aaf", error="invalid_token"');
+      void reply.header("www-authenticate", 'Bearer realm="seki", error="invalid_token"');
       return sendJsonRpcError(reply, 401, -32000, "Unauthorized: invalid or revoked token");
     }
 
@@ -149,7 +149,7 @@ export function createHttpApp({ config, pool, registry, store, policy, validator
       session = undefined;
     }
 
-    // 3. Kill switch (FR10): a session revoked with `aaf sessions revoke` is cut off on its
+    // 3. Kill switch (FR10): a session revoked with `seki sessions revoke` is cut off on its
     //    next request. Closing the transport drops its state; later requests get 404.
     if (session !== undefined && sessionId !== undefined) {
       let revoked: boolean;

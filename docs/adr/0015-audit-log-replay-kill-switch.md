@@ -29,7 +29,7 @@ Constraints:
 2. takes `pg_advisory_xact_lock`;
 3. inserts with the head hash read in that INSERT statement, so it sees any row committed while it waited for the lock.
 
-The SQL computes the hash. `aaf audit verify` recomputes every hash in application code, so the two implementations check each other.
+The SQL computes the hash. `seki audit verify` recomputes every hash in application code, so the two implementations check each other.
 
 **What is recorded:**
 
@@ -42,11 +42,11 @@ The SQL computes the hash. `aaf audit verify` recomputes every hash in applicati
 
 **Fail closed:** the decision record is written before anything acts on the decision. If that write fails, the call is denied with `audit_unavailable`. A failed result record is logged at error level. The call has already happened, so it is not reversed.
 
-**Replay** (`aaf replay --session S --policy F`): re-runs `evaluate()` on each recorded `input` and prints the old and new effect and rule for each call. The input was recorded exactly, so no session state has to be rebuilt. Calls stopped before the policy ran are skipped. Calls whose arguments were masked are flagged, because a rule on a masked argument can replay differently.
+**Replay** (`seki replay --session S --policy F`): re-runs `evaluate()` on each recorded `input` and prints the old and new effect and rule for each call. The input was recorded exactly, so no session state has to be rebuilt. Calls stopped before the policy ran are skipped. Calls whose arguments were masked are flagged, because a rule on a masked argument can replay differently.
 
 **Kill switch:**
 
-- `aaf sessions revoke <id>` sets `sessions.revoked_at`. The gateway checks it on every request of a live session. A revoked session gets 403 and its transport is closed, which drops its in-memory state.
+- `seki sessions revoke <id>` sets `sessions.revoked_at`. The gateway checks it on every request of a live session. A revoked session gets 403 and its transport is closed, which drops its in-memory state.
 - Revoking a session or an agent expires its open approvals: pending ones, and approved ones not yet used. A held call then ends as `approval_expired`. The agent check after approval (ADR 0014) stays as a backstop.
 
 ## Alternatives considered
@@ -59,7 +59,7 @@ The SQL computes the hash. `aaf audit verify` recomputes every hash in applicati
 
 ## Consequences
 
-- **Tail truncation is not detectable from the chain alone.** Deleting the newest rows (with the triggers disabled, as a superuser) leaves a valid shorter chain. `aaf audit verify` prints the head hash: record it outside the database (a ticket, a chat message) to detect it. Anchoring the head externally on a schedule is the fix if that matters.
+- **Tail truncation is not detectable from the chain alone.** Deleting the newest rows (with the triggers disabled, as a superuser) leaves a valid shorter chain. `seki audit verify` prints the head hash: record it outside the database (a ticket, a chat message) to detect it. Anchoring the head externally on a schedule is the fix if that matters.
 - Edits, insertions and deletions anywhere else are detected, and verify reports the first broken row.
 - All appends are serialised, across processes. That is fine at one gateway's call rate. It is the first thing to revisit if several gateways write to one database.
 - Each call costs one extra short transaction before forwarding, and one after.

@@ -25,7 +25,7 @@ describe("gateway transparent proxy (FR1)", () => {
   const upstreamArgs = (server: string) => ["--import", "tsx", `servers/${server}/src/main.ts`];
 
   beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), "aaf-gw-"));
+    dir = await mkdtemp(join(tmpdir(), "seki-gw-"));
     tg = await startTestGateway({
       adminDatabaseUrl: inject("adminDatabaseUrl"),
       outboxPath: join(dir, "outbox-gw.jsonl"),
@@ -52,7 +52,9 @@ describe("gateway transparent proxy (FR1)", () => {
       );
       return client;
     };
-    directEmail = await direct("mock-email", { AAF_OUTBOX_PATH: join(dir, "outbox-direct.jsonl") });
+    directEmail = await direct("mock-email", {
+      SEKI_OUTBOX_PATH: join(dir, "outbox-direct.jsonl"),
+    });
     directFiles = await direct("mock-files");
   }, 60_000);
 

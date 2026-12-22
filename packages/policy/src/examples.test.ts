@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { CapabilityLabel } from "@aaf/shared";
+import type { CapabilityLabel } from "@seki/shared";
 import { loadPolicy } from "./compile.js";
 import { evaluate } from "./evaluate.js";
 

@@ -1,5 +1,5 @@
 {
-  "name": "@aaf/store",
+  "name": "@seki/store",
   "version": "0.0.0",
   "private": true,
   "license": "Apache-2.0",
@@ -9,7 +9,7 @@
     "./testing": "./src/testing.ts"
   },
   "dependencies": {
-    "@aaf/shared": "workspace:*",
+    "@seki/shared": "workspace:*",
     "node-pg-migrate": "9.0.1",
     "pg": "8.23.1"
   }

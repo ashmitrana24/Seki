@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
-import { compilePolicy, type CompiledPolicy } from "@aaf/policy";
-import { createStore, type Store } from "@aaf/store";
-import { createTestDatabase, type TestDatabase } from "@aaf/store/testing";
+import { compilePolicy, type CompiledPolicy } from "@seki/policy";
+import { createStore, type Store } from "@seki/store";
+import { createTestDatabase, type TestDatabase } from "@seki/store/testing";
 import { parseConfig, type GatewayConfig } from "./config.js";
 import { startGateway, type Gateway } from "./gateway.js";
 import { createLogger } from "./logger.js";
@@ -46,7 +46,7 @@ export function mockUpstreams(outboxPath: string): unknown[] {
       name: "email",
       command: "node",
       args: ["--import", "tsx", "servers/mock-email/src/main.ts"],
-      env: { AAF_OUTBOX_PATH: outboxPath },
+      env: { SEKI_OUTBOX_PATH: outboxPath },
     },
     { name: "files", command: "node", args: ["--import", "tsx", "servers/mock-files/src/main.ts"] },
   ];

@@ -9,7 +9,7 @@ export type { Logger };
 export function createLogger(options: LoggerOptions = {}): Logger {
   return pino({
     level: process.env["LOG_LEVEL"] ?? "info",
-    base: { service: "aaf-gateway" },
+    base: { service: "seki-gateway" },
     redact: {
       paths: ["req.headers.authorization", "req.headers.cookie", "*.token", "*.apiKey"],
       censor: "[REDACTED]",

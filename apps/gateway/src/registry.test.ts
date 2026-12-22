@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hashCanonical } from "@aaf/shared";
+import { hashCanonical } from "@seki/shared";
 import { bearerToken } from "./http.js";
 import { pinnedDefinition, suspiciousFlags } from "./registry.js";
 import type { ProxiedTool } from "./upstreams.js";
@@ -62,15 +62,15 @@ describe("suspiciousFlags", () => {
 
 describe("bearerToken", () => {
   it.each([
-    ["Bearer aaf_abc-DEF_123", "aaf_abc-DEF_123"],
+    ["Bearer seki_abc-DEF_123", "seki_abc-DEF_123"],
     [undefined, null],
     ["", null],
     ["Bearer", null],
     ["Bearer ", null],
-    ["bearer aaf_x", null],
+    ["bearer seki_x", null],
     ["Basic dXNlcg==", null],
     ["Bearer a b", null],
-    ["Bearer aaf_x\r\nX-Injected: 1", null],
+    ["Bearer seki_x\r\nX-Injected: 1", null],
   ])("%j -> %j", (header, expected) => {
     expect(bearerToken(header)).toBe(expected);
   });

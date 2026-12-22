@@ -1,4 +1,4 @@
-import { maskSecrets } from "@aaf/shared";
+import { maskSecrets } from "@seki/shared";
 
 export type RedactPattern = "email" | "secret";
 

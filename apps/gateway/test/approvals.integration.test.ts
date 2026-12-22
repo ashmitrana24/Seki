@@ -5,8 +5,8 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { compilePolicy } from "@aaf/policy";
-import type { Approval } from "@aaf/store";
+import { compilePolicy } from "@seki/policy";
+import type { Approval } from "@seki/store";
 import { DENIAL_META_KEY } from "../src/denial.js";
 import { startTestGateway, type TestGateway } from "../src/testing.js";
 
@@ -23,7 +23,7 @@ describe("approvals (FR6)", () => {
   let tg: TestGateway;
 
   beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), "aaf-approvals-"));
+    dir = await mkdtemp(join(tmpdir(), "seki-approvals-"));
     outbox = join(dir, "outbox.jsonl");
     tg = await startTestGateway({
       adminDatabaseUrl: inject("adminDatabaseUrl"),

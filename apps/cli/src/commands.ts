@@ -1,5 +1,11 @@
-import { evaluate, type CompiledPolicy, type EvalInput } from "@aaf/policy";
-import type { Approval, ApprovalStatus, Store, ToolDefinitionRecord, ToolStatus } from "@aaf/store";
+import { evaluate, type CompiledPolicy, type EvalInput } from "@seki/policy";
+import type {
+  Approval,
+  ApprovalStatus,
+  Store,
+  ToolDefinitionRecord,
+  ToolStatus,
+} from "@seki/store";
 
 /** Output sink, injectable so commands are testable without capturing stdout. */
 export interface Io {
@@ -58,7 +64,7 @@ export async function agentsToken(store: Store, io: Io, id: string, actor: strin
 export async function agentsList(store: Store, io: Io) {
   const agents = await store.agents.list();
   if (agents.length === 0) {
-    io.out("No agents. Create one with: aaf agents create <id>");
+    io.out("No agents. Create one with: seki agents create <id>");
     return;
   }
   for (const a of agents) {

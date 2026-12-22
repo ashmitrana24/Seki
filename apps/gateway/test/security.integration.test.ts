@@ -26,7 +26,7 @@ describe("authentication and session binding", () => {
   let tg: TestGateway;
 
   beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), "aaf-sec-"));
+    dir = await mkdtemp(join(tmpdir(), "seki-sec-"));
     tg = await startTestGateway({
       adminDatabaseUrl: inject("adminDatabaseUrl"),
       outboxPath: join(dir, "outbox.jsonl"),
@@ -64,7 +64,7 @@ describe("authentication and session binding", () => {
     expect(res.headers.get("www-authenticate")).toMatch(/^Bearer/);
   });
 
-  it.each(["Bearer aaf_not-a-real-token", "Basic dXNlcjpwYXNz", "Bearer ", "aaf_raw-token"])(
+  it.each(["Bearer seki_not-a-real-token", "Basic dXNlcjpwYXNz", "Bearer ", "seki_raw-token"])(
     "rejects bad credentials %j",
     async (authorization) => {
       expect((await post({ authorization })).status).toBe(401);
@@ -117,7 +117,7 @@ describe("tool pinning (FR7) without trust-on-first-use", () => {
   let client: Client;
 
   beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), "aaf-pin-"));
+    dir = await mkdtemp(join(tmpdir(), "seki-pin-"));
     descriptionFile = join(dir, "description.txt");
     await writeFile(descriptionFile, "Get the weather for a city.");
     tg = await startTestGateway({
@@ -129,7 +129,7 @@ describe("tool pinning (FR7) without trust-on-first-use", () => {
           name: "mutable",
           command: "node",
           args: ["--import", "tsx", "apps/gateway/test/fixtures/mutable-server.ts"],
-          env: { AAF_DESCRIPTION_FILE: descriptionFile },
+          env: { SEKI_DESCRIPTION_FILE: descriptionFile },
         },
       ],
     });

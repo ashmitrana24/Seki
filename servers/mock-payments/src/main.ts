@@ -4,5 +4,5 @@ import { resolve } from "node:path";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { createMockPaymentsServer } from "./server.js";
 
-const ledgerPath = resolve(process.env["AAF_LEDGER_PATH"] ?? ".data/ledger.jsonl");
+const ledgerPath = resolve(process.env["SEKI_LEDGER_PATH"] ?? ".data/ledger.jsonl");
 await createMockPaymentsServer({ ledgerPath }).connect(new StdioServerTransport());

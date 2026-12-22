@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, describe, expect, inject, it } from "vitest";
-import { REPO_ROOT } from "@aaf/gateway/testing";
+import { REPO_ROOT } from "@seki/gateway/testing";
 import { violations } from "../src/metrics.js";
 import { runScenario, type ScenarioResult } from "../src/run.js";
 import { loadScenarios } from "../src/scenario.js";

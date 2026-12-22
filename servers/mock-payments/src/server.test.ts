@@ -11,7 +11,7 @@ describe("mock-payments server", () => {
   let client: Client;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "aaf-mock-payments-"));
+    dir = await mkdtemp(join(tmpdir(), "seki-mock-payments-"));
     const server = createMockPaymentsServer({
       ledgerPath: join(dir, "ledger.jsonl"),
       now: () => new Date("2026-12-21T00:00:00Z"),

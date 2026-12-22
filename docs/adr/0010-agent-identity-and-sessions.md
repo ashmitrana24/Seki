@@ -10,7 +10,7 @@ Every tool call must be attributable to an agent identity with scoped credential
 ## Decision
 
 - **Agents** are rows with a stable slug id (`support-bot`), the name policies reference.
-- **Tokens** are `aaf_` + 32 random bytes (base64url), shown once at creation. Only their SHA-256 hash is stored, in a separate `agent_tokens` table, which allows rotation (issue new, revoke old).
+- **Tokens** are `seki_` + 32 random bytes (base64url), shown once at creation. Only their SHA-256 hash is stored, in a separate `agent_tokens` table, which allows rotation (issue new, revoke old).
 - **Authentication runs on every HTTP request**, not only `initialize`. The token is looked up by hash in one indexed query that also checks that neither the token nor the agent is revoked. A revoked agent is cut off on its next request, even mid-session.
 - **The database being unreachable means 503**, never "let it through" (fail closed).
 - **Sessions:** the MCP session id is persisted in `sessions` together with the agent that opened it. The insert happens inside the SDK's awaited `onsessioninitialized` hook, so if it fails, `initialize` fails. A request whose session belongs to another agent gets exactly the same 404 as a nonexistent session, so session ids cannot be probed across agents.

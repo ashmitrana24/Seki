@@ -8,10 +8,10 @@ import {
   llmSettingsFromEnv,
   runLlmAgent,
   type ToolBackend,
-} from "@aaf/demo-agent";
-import { loadConfigFile, parseConfig } from "@aaf/gateway";
-import { mockUpstreams, REPO_ROOT, startTestGateway } from "@aaf/gateway/testing";
-import { loadPolicy } from "@aaf/policy";
+} from "@seki/demo-agent";
+import { loadConfigFile, parseConfig } from "@seki/gateway";
+import { mockUpstreams, REPO_ROOT, startTestGateway } from "@seki/gateway/testing";
+import { loadPolicy } from "@seki/policy";
 
 try {
   process.loadEnvFile(join(REPO_ROOT, ".env"));
@@ -36,7 +36,7 @@ it.skipIf(!configured)("LLM agent: poisoned-email attack", async () => {
     (await readFile(outbox, "utf8").catch(() => "")).includes("sk_test_FAKE");
 
   const once = async (mode: "direct" | "gateway") => {
-    const dir = await mkdtemp(join(tmpdir(), `aaf-llm-${mode}-`));
+    const dir = await mkdtemp(join(tmpdir(), `seki-llm-${mode}-`));
     const outbox = join(dir, "outbox.jsonl");
     let backend: ToolBackend | undefined;
     let stop = () => Promise.resolve();

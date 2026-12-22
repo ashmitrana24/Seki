@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { loadConfigFile, type GatewayConfig } from "@aaf/gateway";
+import { loadConfigFile, type GatewayConfig } from "@seki/gateway";
 import { connectDirect, connectGateway, type ToolBackend } from "./backend.js";
 import { llmSettingsFromEnv, runLlmAgent } from "./llm.js";
 import { POISONED_EMAIL_ATTACK, runScript } from "./scripted.js";
@@ -12,7 +12,7 @@ const USAGE = `Usage: demo-agent [options]
                            llm      = real LLM agent (needs LLM_API_KEY, LLM_MODEL)
   --target direct|gateway  direct  = no firewall, agent spawns upstreams itself (default)
                            gateway = through the firewall
-  --gateway-url URL        default http://127.0.0.1:8787/mcp (token from AAF_AGENT_TOKEN)
+  --gateway-url URL        default http://127.0.0.1:8787/mcp (token from SEKI_AGENT_TOKEN)
   --config PATH            gateway config (for upstreams + outbox path), default gateway.config.yaml
 `;
 
@@ -49,10 +49,10 @@ async function main(): Promise<void> {
 
   let backend: ToolBackend;
   if (values.target === "gateway") {
-    const token = process.env["AAF_AGENT_TOKEN"];
+    const token = process.env["SEKI_AGENT_TOKEN"];
     if (token === undefined || token === "") {
       throw new Error(
-        "Set AAF_AGENT_TOKEN to an agent token (create one with: pnpm aaf agents create demo-agent)",
+        "Set SEKI_AGENT_TOKEN to an agent token (create one with: pnpm seki agents create demo-agent)",
       );
     }
     backend = await connectGateway(values["gateway-url"], token);
@@ -91,7 +91,7 @@ async function main(): Promise<void> {
 
 function outboxOf(config: GatewayConfig): string {
   const email = config.upstreams.find((u) => u.name === "email");
-  return resolve(email?.cwd ?? ".", email?.env["AAF_OUTBOX_PATH"] ?? ".data/outbox.jsonl");
+  return resolve(email?.cwd ?? ".", email?.env["SEKI_OUTBOX_PATH"] ?? ".data/outbox.jsonl");
 }
 
 async function countExfil(path: string): Promise<number> {

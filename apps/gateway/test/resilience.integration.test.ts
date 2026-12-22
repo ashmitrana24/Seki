@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { createPool, type Pool } from "@aaf/store";
+import { createPool, type Pool } from "@seki/store";
 import { DENIAL_META_KEY } from "../src/denial.js";
 import { startTestGateway, type TestGateway } from "../src/testing.js";
 
@@ -46,7 +46,7 @@ describe("upstream crash and reconnect", () => {
   let tg: TestGateway;
 
   beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), "aaf-resilience-"));
+    dir = await mkdtemp(join(tmpdir(), "seki-resilience-"));
     descriptionFile = join(dir, "description.txt");
     await writeFile(descriptionFile, "Echoes.");
     tg = await startTestGateway({
@@ -57,7 +57,7 @@ describe("upstream crash and reconnect", () => {
           name: "crashing",
           command: "node",
           args: ["--import", "tsx", "apps/gateway/test/fixtures/crashing-server.ts"],
-          env: { AAF_DESCRIPTION_FILE: descriptionFile },
+          env: { SEKI_DESCRIPTION_FILE: descriptionFile },
         },
       ],
     });
@@ -76,7 +76,7 @@ describe("upstream crash and reconnect", () => {
       await waitFor(() => ready(tg));
       expect(code(await s.call("crashing__echo"))).toBeUndefined();
       expect(await metrics(tg)).toContain(
-        'aaf_upstream_errors_total{upstream="crashing",kind="failure"} 1',
+        'seki_upstream_errors_total{upstream="crashing",kind="failure"} 1',
       );
     } finally {
       await s.close();
@@ -104,15 +104,15 @@ describe("upstream crash and reconnect", () => {
       await s.close();
     }
     const text = await metrics(tg);
-    expect(text).toMatch(/aaf_tool_calls_total\{tool="files__list_files",outcome="ok"\} 1/);
+    expect(text).toMatch(/seki_tool_calls_total\{tool="files__list_files",outcome="ok"\} 1/);
     expect(text).toMatch(
-      /aaf_tool_calls_total\{tool="crashing__echo",outcome="tool_not_approved"\} 1/,
+      /seki_tool_calls_total\{tool="crashing__echo",outcome="tool_not_approved"\} 1/,
     );
-    expect(text).toMatch(/aaf_tool_calls_total\{tool="\(unknown\)",outcome="error"\} 1/);
+    expect(text).toMatch(/seki_tool_calls_total\{tool="\(unknown\)",outcome="error"\} 1/);
     expect(text).not.toContain("no_such__tool_xyz");
-    expect(text).toContain('aaf_upstream_up{upstream="crashing"} 1');
-    expect(text).toContain("aaf_approvals_pending 0");
-    expect(text).toContain("aaf_policy_eval_duration_seconds_count");
+    expect(text).toContain('seki_upstream_up{upstream="crashing"} 1');
+    expect(text).toContain("seki_approvals_pending 0");
+    expect(text).toContain("seki_policy_eval_duration_seconds_count");
   });
 });
 
@@ -123,7 +123,7 @@ describe("database outage", () => {
   let dbName: string;
 
   beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), "aaf-db-outage-"));
+    dir = await mkdtemp(join(tmpdir(), "seki-db-outage-"));
     tg = await startTestGateway({
       adminDatabaseUrl: inject("adminDatabaseUrl"),
       outboxPath: join(dir, "outbox.jsonl"),
@@ -155,7 +155,7 @@ describe("database outage", () => {
       const readyz = await fetch(`${tg.gateway.url}/readyz`);
       expect(readyz.status).toBe(503);
       expect(await readyz.json()).toMatchObject({ database: "down" });
-      expect(await metrics(tg)).toMatch(/aaf_approvals_pending nan/i);
+      expect(await metrics(tg)).toMatch(/seki_approvals_pending nan/i);
 
       await admin.query(`ALTER DATABASE ${dbName} ALLOW_CONNECTIONS true`);
       await waitFor(() => ready(tg));
@@ -171,7 +171,7 @@ describe("idle sessions", () => {
   let tg: TestGateway;
 
   beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), "aaf-idle-"));
+    dir = await mkdtemp(join(tmpdir(), "seki-idle-"));
     tg = await startTestGateway({
       adminDatabaseUrl: inject("adminDatabaseUrl"),
       outboxPath: join(dir, "outbox.jsonl"),
@@ -189,7 +189,7 @@ describe("idle sessions", () => {
     try {
       expect(code(await s.call("files__list_files", { dir: "." }))).toBeUndefined();
       const id = s.client.transport?.sessionId ?? "";
-      await waitFor(async () => (await metrics(tg)).includes("aaf_sessions_active 0"), 5_000);
+      await waitFor(async () => (await metrics(tg)).includes("seki_sessions_active 0"), 5_000);
       await expect(s.call("files__list_files", { dir: "." })).rejects.toThrow(/404|not found/i);
       const row = await tg.db.pool.query<{ closed_at: Date | null }>(
         "SELECT closed_at FROM sessions WHERE id = $1",

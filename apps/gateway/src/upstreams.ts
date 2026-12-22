@@ -5,7 +5,7 @@ import {
   type CallToolResult,
   type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
-import { maskSecrets } from "@aaf/shared";
+import { maskSecrets } from "@seki/shared";
 import type { UpstreamConfig } from "./config.js";
 import type { Logger } from "./logger.js";
 import { namespacedName } from "./names.js";
@@ -60,7 +60,7 @@ class Upstream {
 
   /** Start a fresh client and child process and read its tools. Leaves `status` alone. */
   private async open(): Promise<void> {
-    const client = new Client({ name: "aaf-gateway", version: "0.1.0" });
+    const client = new Client({ name: "seki-gateway", version: "0.1.0" });
     this.client = client;
     const transport = new StdioClientTransport({
       command: this.config.command,

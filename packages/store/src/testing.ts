@@ -13,7 +13,7 @@ export interface TestDatabase {
  * own, so files can run in parallel without seeing each other's rows.
  */
 export async function createTestDatabase(adminUrl: string): Promise<TestDatabase> {
-  const name = `aaf_test_${randomBytes(6).toString("hex")}`;
+  const name = `seki_test_${randomBytes(6).toString("hex")}`;
   const admin = new pg.Client({ connectionString: adminUrl });
   await admin.connect();
   try {

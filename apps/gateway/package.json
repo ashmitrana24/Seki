@@ -1,5 +1,5 @@
 {
-  "name": "@aaf/gateway",
+  "name": "@seki/gateway",
   "version": "0.0.0",
   "private": true,
   "license": "Apache-2.0",
@@ -9,9 +9,9 @@
     "./testing": "./src/testing.ts"
   },
   "dependencies": {
-    "@aaf/policy": "workspace:*",
-    "@aaf/shared": "workspace:*",
-    "@aaf/store": "workspace:*",
+    "@seki/policy": "workspace:*",
+    "@seki/shared": "workspace:*",
+    "@seki/store": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@prometheus-io/client": "0.16.1",
     "ajv": "8.20.0",

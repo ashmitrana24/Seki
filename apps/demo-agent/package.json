@@ -1,5 +1,5 @@
 {
-  "name": "@aaf/demo-agent",
+  "name": "@seki/demo-agent",
   "version": "0.0.0",
   "private": true,
   "license": "Apache-2.0",
@@ -8,13 +8,13 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@aaf/gateway": "workspace:*",
+    "@seki/gateway": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.3",
     "openai": "7.80.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@aaf/cli": "workspace:*",
-    "@aaf/policy": "workspace:*"
+    "@seki/cli": "workspace:*",
+    "@seki/policy": "workspace:*"
   }
 }

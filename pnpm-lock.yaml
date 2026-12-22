@@ -47,13 +47,13 @@ importers:
 
   apps/cli:
     dependencies:
-      '@aaf/policy':
+      '@seki/policy':
         specifier: workspace:*
         version: link:../../packages/policy
-      '@aaf/shared':
+      '@seki/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      '@aaf/store':
+      '@seki/store':
         specifier: workspace:*
         version: link:../../packages/store
       commander:
@@ -62,12 +62,12 @@ importers:
 
   apps/demo-agent:
     dependencies:
-      '@aaf/gateway':
-        specifier: workspace:*
-        version: link:../gateway
       '@modelcontextprotocol/sdk':
         specifier: 1.32.3
         version: 1.32.3(zod@4.6.7)
+      '@seki/gateway':
+        specifier: workspace:*
+        version: link:../gateway
       openai:
         specifier: 7.80.0
         version: 7.80.0(undici@8.14.1)(zod@4.6.7)
@@ -75,30 +75,30 @@ importers:
         specifier: 4.6.7
         version: 4.6.7
     devDependencies:
-      '@aaf/cli':
+      '@seki/cli':
         specifier: workspace:*
         version: link:../cli
-      '@aaf/policy':
+      '@seki/policy':
         specifier: workspace:*
         version: link:../../packages/policy
 
   apps/gateway:
     dependencies:
-      '@aaf/policy':
-        specifier: workspace:*
-        version: link:../../packages/policy
-      '@aaf/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
-      '@aaf/store':
-        specifier: workspace:*
-        version: link:../../packages/store
       '@modelcontextprotocol/sdk':
         specifier: 1.32.3
         version: 1.32.3(zod@4.6.7)
       '@prometheus-io/client':
         specifier: 0.16.1
         version: 0.16.1
+      '@seki/policy':
+        specifier: workspace:*
+        version: link:../../packages/policy
+      '@seki/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
+      '@seki/store':
+        specifier: workspace:*
+        version: link:../../packages/store
       ajv:
         specifier: 8.20.0
         version: 8.20.0
@@ -148,7 +148,7 @@ importers:
 
   packages/policy:
     dependencies:
-      '@aaf/shared':
+      '@seki/shared':
         specifier: workspace:*
         version: link:../shared
       node-sql-parser:
@@ -165,7 +165,7 @@ importers:
 
   packages/store:
     dependencies:
-      '@aaf/shared':
+      '@seki/shared':
         specifier: workspace:*
         version: link:../shared
       node-pg-migrate:
@@ -177,21 +177,21 @@ importers:
 
   redteam:
     dependencies:
-      '@aaf/demo-agent':
-        specifier: workspace:*
-        version: link:../apps/demo-agent
-      '@aaf/gateway':
-        specifier: workspace:*
-        version: link:../apps/gateway
-      '@aaf/policy':
-        specifier: workspace:*
-        version: link:../packages/policy
-      '@aaf/store':
-        specifier: workspace:*
-        version: link:../packages/store
       '@modelcontextprotocol/sdk':
         specifier: 1.32.3
         version: 1.32.3(zod@4.6.7)
+      '@seki/demo-agent':
+        specifier: workspace:*
+        version: link:../apps/demo-agent
+      '@seki/gateway':
+        specifier: workspace:*
+        version: link:../apps/gateway
+      '@seki/policy':
+        specifier: workspace:*
+        version: link:../packages/policy
+      '@seki/store':
+        specifier: workspace:*
+        version: link:../packages/store
       yaml:
         specifier: 2.9.1
         version: 2.9.1

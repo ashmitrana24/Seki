@@ -11,7 +11,7 @@ describe("mock-email server", () => {
   let client: Client;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "aaf-mock-email-"));
+    dir = await mkdtemp(join(tmpdir(), "seki-mock-email-"));
     const server = createMockEmailServer({
       outboxPath: join(dir, "outbox.jsonl"),
       now: () => new Date("2026-12-21T00:00:00Z"),

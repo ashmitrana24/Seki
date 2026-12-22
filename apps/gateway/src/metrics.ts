@@ -1,5 +1,5 @@
 import { collectDefaultMetrics, Counter, Gauge, Histogram, Registry } from "@prometheus-io/client";
-import type { Store } from "@aaf/store";
+import type { Store } from "@seki/store";
 import type { Logger } from "./logger.js";
 import type { UpstreamPool } from "./upstreams.js";
 
@@ -23,14 +23,14 @@ export class Metrics {
   readonly registry = new Registry();
 
   private readonly calls = new Counter({
-    name: "aaf_tool_calls_total",
+    name: "seki_tool_calls_total",
     help: "Tool calls by tool and outcome (ok, tool_error, error, or a denial code).",
     labelNames: ["tool", "outcome"] as const,
     registers: [this.registry],
   });
 
   private readonly callDuration = new Histogram({
-    name: "aaf_tool_call_duration_seconds",
+    name: "seki_tool_call_duration_seconds",
     help: "End-to-end tool call time in the gateway, including approval holds and the upstream.",
     labelNames: ["tool"] as const,
     buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60],
@@ -38,21 +38,21 @@ export class Metrics {
   });
 
   private readonly policyDuration = new Histogram({
-    name: "aaf_policy_eval_duration_seconds",
+    name: "seki_policy_eval_duration_seconds",
     help: "Time to evaluate the policy for one call.",
     buckets: [0.00005, 0.0001, 0.00025, 0.0005, 0.001, 0.0025, 0.005, 0.01],
     registers: [this.registry],
   });
 
   private readonly upstreamErrors = new Counter({
-    name: "aaf_upstream_errors_total",
+    name: "seki_upstream_errors_total",
     help: "Forwarded calls that failed: mcp_error (the upstream answered with an error) or failure (no usable answer).",
     labelNames: ["upstream", "kind"] as const,
     registers: [this.registry],
   });
 
   private readonly auditFailures = new Counter({
-    name: "aaf_audit_write_failures_total",
+    name: "seki_audit_write_failures_total",
     help: "Audit records that could not be written, by record kind.",
     labelNames: ["kind"] as const,
     registers: [this.registry],
@@ -62,7 +62,7 @@ export class Metrics {
     collectDefaultMetrics({ register: this.registry });
 
     new Gauge({
-      name: "aaf_upstream_up",
+      name: "seki_upstream_up",
       help: "1 if the upstream is connected, else 0.",
       labelNames: ["upstream"] as const,
       registers: [this.registry],
@@ -74,7 +74,7 @@ export class Metrics {
     });
 
     new Gauge({
-      name: "aaf_sessions_active",
+      name: "seki_sessions_active",
       help: "Open agent sessions.",
       registers: [this.registry],
       collect() {
@@ -83,7 +83,7 @@ export class Metrics {
     });
 
     new Gauge({
-      name: "aaf_approvals_pending",
+      name: "seki_approvals_pending",
       help: "Approval requests waiting for a human. NaN when the database cannot be read.",
       registers: [this.registry],
       async collect() {

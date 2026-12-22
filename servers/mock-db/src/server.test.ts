@@ -12,7 +12,7 @@ describe("mock-db server", () => {
   let dir: string;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "aaf-mock-db-"));
+    dir = await mkdtemp(join(tmpdir(), "seki-mock-db-"));
     const server = createMockDbServer({ changesPath: join(dir, "changes.jsonl") });
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
     client = new Client({ name: "test", version: "0" });

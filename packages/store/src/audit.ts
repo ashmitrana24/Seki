@@ -1,4 +1,4 @@
-import { canonicalJson, maskSecrets, sha256Hex } from "@aaf/shared";
+import { canonicalJson, maskSecrets, sha256Hex } from "@seki/shared";
 import type { Queryable } from "./db.js";
 
 export type AuditKind = "decision" | "result" | "approval" | "admin";
@@ -24,7 +24,7 @@ export type ChainCheck =
 
 export const GENESIS_HASH = "0".repeat(64);
 
-/** Serialises appends across all gateway and CLI processes ("aaf_" as an int). */
+/** Serialises appends across all gateway and CLI processes ("seki_" as an int). */
 const APPEND_LOCK = 0x6161665f;
 const PAGE = 500;
 

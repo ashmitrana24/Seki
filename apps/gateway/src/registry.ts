@@ -1,5 +1,5 @@
-import { hashCanonical } from "@aaf/shared";
-import type { ToolStatus, ToolStore } from "@aaf/store";
+import { hashCanonical } from "@seki/shared";
+import type { ToolStatus, ToolStore } from "@seki/store";
 import { CAPABILITY_LABELS, type CapabilityLabel, type GatewayConfig } from "./config.js";
 import type { Logger } from "./logger.js";
 import type { ProxiedTool } from "./upstreams.js";

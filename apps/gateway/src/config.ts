@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
-import { CAPABILITY_LABELS } from "@aaf/shared";
+import { CAPABILITY_LABELS } from "@seki/shared";
 
 /**
  * Upstream names become the namespace prefix of every tool (`<upstream>__<tool>`). They are
@@ -29,7 +29,7 @@ const upstreamSchema = z
   })
   .strict();
 
-export { CAPABILITY_LABELS, type CapabilityLabel } from "@aaf/shared";
+export { CAPABILITY_LABELS, type CapabilityLabel } from "@seki/shared";
 
 const toolConfigSchema = z
   .object({

@@ -19,7 +19,7 @@ FR3: tools carry capability labels, and unlabelled tools are treated as high ris
 - Upstream definitions are re-read on every agent `tools/list`, so a change is caught before the agent sees the new text.
 - **Trust-on-first-use** (a dev flag) auto-approves only tool names never seen before. It can never approve a changed definition of a known tool.
 - Decisions apply only to `pending` rows and require the exact hash (a prefix in the CLI, rejected if ambiguous), so a reviewer cannot approve text they have not seen. A DB constraint keeps status and decision metadata consistent.
-- Blocked calls return `isError: true` with `_meta["aaf/decision"] = {decision, code, callId}`. Unknown tools still get the SDK's standard `InvalidParams`.
+- Blocked calls return `isError: true` with `_meta["seki/decision"] = {decision, code, callId}`. Unknown tools still get the SDK's standard `InvalidParams`.
 
 **Poisoning heuristics** (`injection_phrase`, `secrecy_phrase`, `pseudo_tag`, `cross_tool_reference`, `hidden_unicode`, `very_long_description`) scan the description and the input schema. They **only annotate** pending definitions for the reviewer and never decide anything: a pending tool is already blocked.
 
@@ -31,7 +31,7 @@ FR3: tools carry capability labels, and unlabelled tools are treated as high ris
 
 ## Consequences
 
-- With trust-on-first-use off, every new tool needs one `aaf tools approve` before agents can use it. That friction is intended in production.
+- With trust-on-first-use off, every new tool needs one `seki tools approve` before agents can use it. That friction is intended in production.
 - Known limitation: the pin covers the _advertised_ definition. A malicious upstream can still change its behaviour without changing its description; argument policy, egress rules and the trifecta guard (Phase 3–4) cover that.
 
 ## Interview answer (30 seconds)

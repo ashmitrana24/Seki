@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { compilePolicy } from "@aaf/policy";
+import { compilePolicy } from "@seki/policy";
 import { DENIAL_META_KEY } from "../src/denial.js";
 import { startTestGateway } from "../src/testing.js";
 
@@ -42,7 +42,7 @@ const RULES = [
 ];
 
 async function harness(mode: "enforce" | "dry_run") {
-  const dir = await mkdtemp(join(tmpdir(), `aaf-policy-${mode}-`));
+  const dir = await mkdtemp(join(tmpdir(), `seki-policy-${mode}-`));
   const outbox = join(dir, "outbox.jsonl");
   const tg = await startTestGateway({
     adminDatabaseUrl: inject("adminDatabaseUrl"),

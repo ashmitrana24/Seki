@@ -18,7 +18,7 @@
     "check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p apps/web/tsconfig.json && eslint . && prettier --check . && vitest run",
     "gateway": "node --env-file-if-exists=.env --import tsx apps/gateway/src/main.ts",
     "demo:agent": "node --env-file-if-exists=.env --import tsx apps/demo-agent/src/main.ts",
-    "aaf": "node --env-file-if-exists=.env --import tsx apps/cli/src/main.ts",
+    "seki": "node --env-file-if-exists=.env --import tsx apps/cli/src/main.ts",
     "redteam": "vitest run redteam/test && node --import tsx redteam/src/report.ts",
     "bench": "vitest run -c vitest.eval.config.ts latency && node --import tsx redteam/src/report.ts",
     "redteam:llm": "vitest run -c vitest.eval.config.ts llm && node --import tsx redteam/src/report.ts",

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest";
-import { canonicalJson, sha256Hex } from "@aaf/shared";
-import { createStore, type Store } from "@aaf/store";
-import { createTestDatabase, type TestDatabase } from "@aaf/store/testing";
+import { canonicalJson, sha256Hex } from "@seki/shared";
+import { createStore, type Store } from "@seki/store";
+import { createTestDatabase, type TestDatabase } from "@seki/store/testing";
 import {
   agentsCreate,
   agentsList,
@@ -39,10 +39,10 @@ const run = async (fn: () => Promise<void>) => {
   return lines.join("\n");
 };
 
-describe("aaf agents", () => {
+describe("seki agents", () => {
   it("create prints a working token once", async () => {
     const output = await run(() => agentsCreate(store, io, "cli-agent", "CLI agent", "alice"));
-    const token = /aaf_[A-Za-z0-9_-]{43}/.exec(output)?.[0];
+    const token = /seki_[A-Za-z0-9_-]{43}/.exec(output)?.[0];
     expect(token).toBeDefined();
     expect(await store.agents.authenticate(token!)).toBe("cli-agent");
   });
@@ -55,7 +55,7 @@ describe("aaf agents", () => {
   });
 });
 
-describe("aaf tools approve", () => {
+describe("seki tools approve", () => {
   const observe = (hashChar: string, flags: string[] = []) =>
     store.tools.observe(
       {
@@ -97,7 +97,7 @@ describe("aaf tools approve", () => {
   });
 });
 
-describe("aaf approvals", () => {
+describe("seki approvals", () => {
   const SESSION = "44444444-4444-4444-8444-444444444444";
   let id: string;
 
@@ -144,7 +144,7 @@ describe("aaf approvals", () => {
   });
 });
 
-describe("aaf sessions", () => {
+describe("seki sessions", () => {
   const SESSION = "88888888-8888-4888-8888-888888888888";
 
   it("lists and revokes", async () => {
@@ -161,7 +161,7 @@ describe("aaf sessions", () => {
   });
 });
 
-describe("aaf audit", () => {
+describe("seki audit", () => {
   it("every operator action above is on record, with who did it", async () => {
     const actions = [];
     for await (const e of store.audit.events()) {
