@@ -26,6 +26,8 @@ export interface TestGatewayOptions {
   agentId?: string;
   /** Extra `server` settings, e.g. a short sessionIdleSeconds. */
   server?: Record<string, unknown>;
+  /** Clock for idle-session tracking. */
+  now?: () => number;
   /** Bearer token required on /metrics. */
   metricsToken?: string;
   /** `limits` settings. Default: per-agent rate limits high enough for benchmarks. */
@@ -92,6 +94,7 @@ export async function startTestGateway(options: TestGatewayOptions): Promise<Tes
       policy: options.policy ?? ALLOW_ALL,
       log: createLogger({ level: "silent" }),
       metricsToken: options.metricsToken,
+      ...(options.now === undefined ? {} : { now: options.now }),
     });
     return {
       gateway,

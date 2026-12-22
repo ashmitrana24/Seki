@@ -15,6 +15,8 @@ export interface GatewayDeps {
   log?: Logger;
   /** Bearer token required on GET /metrics (from SEKI_METRICS_TOKEN). Optional. */
   metricsToken?: string | undefined;
+  /** Clock for idle-session tracking. Tests pass a fake one. */
+  now?: () => number;
 }
 
 export interface Gateway {
@@ -22,6 +24,8 @@ export interface Gateway {
   url: string;
   pool: UpstreamPool;
   registry: ToolRegistry;
+  /** Close sessions idle past server.sessionIdleSeconds now (also runs on a timer). */
+  sweepIdleSessions: () => Promise<void>;
   close: () => Promise<void>;
 }
 
@@ -52,6 +56,7 @@ export async function startGateway(config: GatewayConfig, deps: GatewayDeps): Pr
     validator: new ArgumentValidator(),
     log,
     metricsToken: deps.metricsToken,
+    ...(deps.now === undefined ? {} : { now: deps.now }),
   });
   log.info({ policyVersion: deps.policy.version, mode: deps.policy.mode }, "policy loaded");
   try {
@@ -77,6 +82,7 @@ export async function startGateway(config: GatewayConfig, deps: GatewayDeps): Pr
     url: `http://${host}:${address.port}`,
     pool,
     registry,
+    sweepIdleSessions: http.sweepIdleSessions,
     close: () =>
       (closing ??= (async () => {
         clearInterval(statusTimer);

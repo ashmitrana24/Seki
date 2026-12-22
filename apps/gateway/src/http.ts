@@ -38,6 +38,8 @@ export interface HttpDeps {
   log: Logger;
   /** When set, GET /metrics requires `Authorization: Bearer <metricsToken>`. */
   metricsToken?: string | undefined;
+  /** Clock for idle-session tracking (ms since epoch). Tests pass a fake one. */
+  now?: () => number;
 }
 
 export type HttpApp = ReturnType<typeof createHttpApp>;
@@ -51,6 +53,7 @@ export function createHttpApp({
   validator,
   log,
   metricsToken,
+  now = Date.now,
 }: HttpDeps) {
   const tracker = new SessionTracker();
   const app = Fastify({
@@ -111,18 +114,22 @@ export function createHttpApp({
   // hold tracker state, transports and a maxSessions slot forever. Closing runs the
   // transport's onclose, which frees everything and records the close.
   const idleMs = config.server.sessionIdleSeconds * 1000;
-  const sweeper = setInterval(
-    () => {
-      const cutoff = Date.now() - idleMs;
-      for (const [id, s] of sessions) {
-        if (s.inFlight === 0 && s.lastSeen < cutoff) {
-          log.info({ sessionId: id, agentId: s.agentId }, "closing idle session");
-          void s.transport.close();
-        }
+  // Session-close records still being written. The sweep and closeSessions await them, so
+  // when either resolves, the sessions table already shows the closes.
+  const closeWrites = new Set<Promise<void>>();
+  const sweepIdleSessions = async (): Promise<void> => {
+    const cutoff = now() - idleMs;
+    const closing: Promise<void>[] = [];
+    for (const [id, s] of sessions) {
+      if (s.inFlight === 0 && s.lastSeen < cutoff) {
+        log.info({ sessionId: id, agentId: s.agentId }, "closing idle session");
+        closing.push(s.transport.close());
       }
-    },
-    Math.min(idleMs / 2, 60_000),
-  );
+    }
+    await Promise.allSettled(closing);
+    await Promise.allSettled([...closeWrites]);
+  };
+  const sweeper = setInterval(() => void sweepIdleSessions(), Math.min(idleMs / 2, 60_000));
   sweeper.unref();
   app.addHook("onClose", (_app, done) => {
     clearInterval(sweeper);
@@ -289,15 +296,17 @@ export function createHttpApp({
           log.info({ sessionId: id, agentId: owner }, "session opened");
         },
       });
-      const created: Session = { transport, agentId: owner, lastSeen: Date.now(), inFlight: 0 };
+      const created: Session = { transport, agentId: owner, lastSeen: now(), inFlight: 0 };
       transport.onclose = () => {
         const id = transport.sessionId;
         if (id === undefined || !sessions.delete(id)) return;
         tracker.drop(id);
         log.info({ sessionId: id, agentId: owner }, "session closed");
-        store.sessions.close(id).catch((err: unknown) => {
+        const write = store.sessions.close(id).catch((err: unknown) => {
           log.error({ err, sessionId: id }, "failed to record session close");
         });
+        closeWrites.add(write);
+        void write.finally(() => closeWrites.delete(write));
       };
       const server = createProxyServer({
         pool,
@@ -320,7 +329,7 @@ export function createHttpApp({
 
     // The transport writes the raw response itself (JSON or an SSE stream).
     reply.hijack();
-    session.lastSeen = Date.now();
+    session.lastSeen = now();
     if (req.method !== "POST") {
       await session.transport.handleRequest(req.raw, reply.raw, req.body);
       return;
@@ -330,7 +339,7 @@ export function createHttpApp({
       await session.transport.handleRequest(req.raw, reply.raw, req.body);
     } finally {
       session.inFlight -= 1;
-      session.lastSeen = Date.now();
+      session.lastSeen = now();
     }
   };
 
@@ -341,9 +350,11 @@ export function createHttpApp({
   return {
     app,
     sessionCount: () => sessions.size,
+    sweepIdleSessions,
     closeSessions: async () => {
       await Promise.allSettled([...sessions.values()].map((s) => s.transport.close()));
       sessions.clear();
+      await Promise.allSettled([...closeWrites]);
     },
   };
 }

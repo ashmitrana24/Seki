@@ -169,13 +169,17 @@ describe("database outage", () => {
 describe("idle sessions", () => {
   let dir: string;
   let tg: TestGateway;
+  // The gateway's idle clock. Only this test moves it, so the outcome never depends on
+  // how fast the machine is.
+  let clock = Date.now();
 
   beforeAll(async () => {
     dir = await mkdtemp(join(tmpdir(), "seki-idle-"));
     tg = await startTestGateway({
       adminDatabaseUrl: inject("adminDatabaseUrl"),
       outboxPath: join(dir, "outbox.jsonl"),
-      server: { sessionIdleSeconds: 2 },
+      server: { sessionIdleSeconds: 60 },
+      now: () => clock,
     });
   });
 
@@ -184,12 +188,27 @@ describe("idle sessions", () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  it("closes a session nobody used for the idle timeout", async () => {
+  it("keeps a session used within the idle timeout", async () => {
+    const s = await connect(tg.url, tg.token);
+    try {
+      await s.call("files__list_files", { dir: "." });
+      clock += 59_000;
+      await tg.gateway.sweepIdleSessions();
+      expect(code(await s.call("files__list_files", { dir: "." }))).toBeUndefined();
+    } finally {
+      await s.close();
+    }
+  });
+
+  it("closes a session nobody used for the idle timeout, and records the close", async () => {
     const s = await connect(tg.url, tg.token);
     try {
       expect(code(await s.call("files__list_files", { dir: "." }))).toBeUndefined();
       const id = s.client.transport?.sessionId ?? "";
-      await waitFor(async () => (await metrics(tg)).includes("seki_sessions_active 0"), 10_000);
+      clock += 61_000;
+      await tg.gateway.sweepIdleSessions();
+
+      expect(await metrics(tg)).toContain("seki_sessions_active 0");
       await expect(s.call("files__list_files", { dir: "." })).rejects.toThrow(/404|not found/i);
       const row = await tg.db.pool.query<{ closed_at: Date | null }>(
         "SELECT closed_at FROM sessions WHERE id = $1",
@@ -198,6 +217,41 @@ describe("idle sessions", () => {
       expect(row.rows[0]?.closed_at).not.toBeNull();
     } finally {
       await s.close().catch(() => undefined);
+    }
+  });
+});
+
+describe("shutdown", () => {
+  it("records every session close on shutdown (close, then end the pool)", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "seki-shutdown-"));
+    const tg = await startTestGateway({
+      adminDatabaseUrl: inject("adminDatabaseUrl"),
+      outboxPath: join(dir, "outbox.jsonl"),
+    });
+    const admin = createPool(inject("adminDatabaseUrl"), { max: 1 });
+    const dbName = new URL(tg.db.url).pathname.slice(1);
+    try {
+      const sessions = await Promise.all([1, 2, 3].map(() => connect(tg.url, tg.token)));
+      for (const s of sessions) await s.call("files__list_files", { dir: "." });
+
+      // The order main.ts uses on SIGTERM: close the gateway, then end the pool.
+      await tg.gateway.close();
+      await tg.db.pool.end();
+
+      const check = createPool(tg.db.url, { max: 1 });
+      try {
+        const open = await check.query<{ n: number }>(
+          "SELECT count(*)::int AS n FROM sessions WHERE closed_at IS NULL",
+        );
+        expect(open.rows[0]?.n).toBe(0);
+      } finally {
+        await check.end();
+      }
+    } finally {
+      // tg.close() would end the already-ended pool, so drop the database directly.
+      await admin.query(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`);
+      await admin.end();
+      await rm(dir, { recursive: true, force: true });
     }
   });
 });
