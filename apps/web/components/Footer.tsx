@@ -43,8 +43,8 @@ export function Footer() {
               </div>
               <div>
                 <h3>Legal</h3>
-                <span>Privacy, soon</span>
-                <span>Terms, soon</span>
+                <a href="/privacy">Privacy</a>
+                <a href="/terms">Terms</a>
               </div>
             </div>
             <button id="sign" aria-label="Seki. Replay the signature animation">
