@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/ashmitrana24/agent-action-firewall/actions/workflows/ci.yml"><img src="https://github.com/ashmitrana24/agent-action-firewall/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/ashmitrana24/seki/actions/workflows/ci.yml"><img src="https://github.com/ashmitrana24/seki/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-0A0A0A?style=flat-square&labelColor=5C5C5C" alt="License: Apache-2.0"></a>
   <img src="https://img.shields.io/badge/node-%E2%89%A522.13-0A0A0A?style=flat-square&labelColor=5C5C5C" alt="Node.js 22.13 or later">
   <img src="https://img.shields.io/badge/TypeScript-strict-0A0A0A?style=flat-square&labelColor=5C5C5C" alt="TypeScript strict">
