@@ -16,6 +16,7 @@ export default defineConfig(
       "apps/dashboard/next-env.d.ts",
       "apps/dashboard/postcss.config.mjs",
       "seki-brand-kit/**",
+      "video/**",
     ],
   },
   js.configs.recommended,

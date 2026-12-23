@@ -24,3 +24,4 @@ Each significant decision gets a short record: context, decision, alternatives, 
 | [0018](0018-security-review-hardening.md)        | Security review fixes: linear masking, agent-wide taint, admission control                  |
 | [0019](0019-operator-auth.md)                    | Operator identity: CLI-issued tokens swapped for a 12 h server-side cookie session          |
 | [0020](0020-admin-api-live-events.md)            | Admin API in the gateway process; live audit feed via NOTIFY wake-ups, cursor reads and SSE |
+| [0021](0021-waitlist.md)                         | Waitlist signups in the site, with their own database and an in-memory rate limit           |

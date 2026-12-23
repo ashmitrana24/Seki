@@ -22,13 +22,15 @@ For production: `corepack pnpm --filter @seki/web build`, then `... start`. The 
 | `components/` | One file per section. Headlines and short intros are written here |
 | `styles/` | One stylesheet per section, loaded in order by `app/globals.css` |
 | `lib/engine/` | Canvas and scroll animations, started by `components/SiteEngine.tsx` |
-| `lib/api.ts` | The only file that talks to the backend |
+| `lib/api.ts` | The only file in the browser that talks to the backend |
+| `app/api/waitlist/` | Stores the email signups |
+| `migrations/` | The waitlist database's schema |
 | `lib/policy.ts` | Sample rules behind the console's `check` command |
 | `lib/events.ts` | Messages between components and animations |
 
 ## Connect the backend
 
-Copy `.env.example` to `.env.local`, set `NEXT_PUBLIC_API_URL`, and restart. `BACKEND.md` has the request format.
+Copy `.env.example` to `.env.local`, create the waitlist database, and restart. `BACKEND.md` has the steps and the request format.
 
 ## Before launch
 

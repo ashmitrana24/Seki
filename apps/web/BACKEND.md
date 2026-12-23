@@ -1,8 +1,8 @@
 # Backend contract
 
-## Needed now: the email signup
+## The email signup
 
-Both email forms call this through `joinWaitlist` in `lib/api.ts`.
+Both email forms call this through `joinWaitlist` in `lib/api.ts`. The site serves it itself, in `app/api/waitlist/route.ts` (why: `docs/adr/0021-waitlist.md`).
 
 ```
 POST {NEXT_PUBLIC_API_URL}/waitlist
@@ -11,14 +11,29 @@ Content-Type: application/json
 { "email": "person@example.com" }
 ```
 
+| Answer | When |
+|---|---|
+| `204` | Stored, or already on the list. The two look the same on purpose |
+| `400` | Not a valid email |
+| `411`, `413` | No declared body length, or more than 1 KB |
+| `429` | More than 10 posts in an hour from one address |
+| `500` | The database is missing or unreachable |
+
 - Any 2xx answer shows "You're on the list." The body is ignored.
 - Anything else, or no answer, shows "That didn't go through. Please try again in a moment."
 - Without `NEXT_PUBLIC_API_URL`, the form says it isn't connected and sends nothing.
 
-On the backend:
+### Set it up
 
-- Allow the site's address in CORS for `POST` and the `Content-Type` header, or serve both from one domain.
-- Validate the email again, limit how often one visitor can post, and treat a repeated email as a success.
+From the repo root, with the dev Postgres running (`pnpm db:up`):
+
+```bash
+cp apps/web/.env.example apps/web/.env.local
+docker compose exec postgres createdb -U seki seki_waitlist
+corepack pnpm --filter @seki/web migrate
+```
+
+In production, set `WAITLIST_DATABASE_URL` to a database of its own, run `migrate` against it, and set `NEXT_PUBLIC_API_URL=/api` before the build, because Next inlines it. Run the site behind one proxy that sets `X-Forwarded-For`: the rate limit trusts the header's last entry.
 
 ## Optional: a real console
 
