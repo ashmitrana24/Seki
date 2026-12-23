@@ -214,7 +214,7 @@ export const PLANS = [
     includes: [
       "Everything in solo",
       "Approvals shared by the team",
-      "Who can approve what",
+      "A name on every decision",
       "Direct line to the maker",
     ],
   },
@@ -251,6 +251,6 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Can I use it today?",
-    a: "Not yet for everyone. Leave your email and you will hear when early access opens.",
+    a: "Yes, if you run it yourself: Seki is open source. Leave your email and you will hear when early access opens.",
   },
 ];
