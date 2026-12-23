@@ -69,7 +69,19 @@ A restart is safe, but it clears in-process state: taint (`agent.*` and `session
 | An agent (all its tokens) | `pnpm seki agents revoke <id>`                | On its next request.                                                                                         |
 | One token                 | `pnpm seki agents revoke-token <id> <prefix>` | On the token's next request. The agent and its other tokens keep working.                                    |
 | One session               | `pnpm seki sessions revoke <id>`              | On the session's next request. Its open approvals expire. New sessions still work.                           |
+| An operator               | `pnpm seki operators revoke <id>`             | On their next dashboard request; an open live feed closes within 15 s.                                       |
 | One tool                  | `pnpm seki tools revoke <tool>`               | Within `registry.statusRefreshSeconds` (default 5 s), for every agent. Re-approve with `seki tools approve`. |
+
+## Dashboard
+
+The dashboard (`pnpm dashboard`, port 3001) covers tool review, approvals, revoking sessions and agents, and audit verification. It needs the `admin` section of the gateway config, and `ADMIN_URL` if the admin API is not on `http://127.0.0.1:8788`.
+
+1. `pnpm seki operators create <id>` prints a sign-in token once. Give each person their own: actions are audited under the operator's id.
+2. The token opens a 12-hour session. To replace a lost or leaked token, revoke the operator and create a new one under a new id.
+
+- **Keep the admin port private.** Only the dashboard needs to reach it.
+- **Over HTTPS**, set `admin.secureCookie: true` and list the dashboard's address in `admin.allowedOrigins`. A wrong origin shows up as sign-in failing with "Could not reach the gateway" and `admin request from disallowed origin` in the gateway log.
+- **`ADMIN_URL` is fixed when the dashboard is built.** Rebuild it to point at another gateway (in Docker, `--build-arg ADMIN_URL=…`).
 
 ## Tool review
 

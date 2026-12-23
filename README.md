@@ -38,7 +38,7 @@
 </p>
 
 > [!NOTE]
-> **Status: backend complete (Phases 0–9).** Everything below is implemented, hardened after a security review, covered by 428 tests and evaluated by a red-team suite that runs in CI. A web dashboard for operators comes next. Every upstream in this repository is simulated: nothing is read from or sent to the real world.
+> **Status: feature complete (Phases 0–10).** Everything below is implemented, hardened after a security review, covered by 481 tests and evaluated by a red-team suite that runs in CI. Every upstream in this repository is simulated: nothing is read from or sent to the real world.
 
 ## Why
 
@@ -116,13 +116,13 @@ docker compose -f compose.demo.yaml up --build     # Ctrl+C once the demo has pr
 docker compose -f compose.demo.yaml down -v        # remove the demo's containers and data
 ```
 
-This starts Postgres, runs the migrations, starts the gateway, creates `demo-agent`, approves the four demo tools and runs the poisoned-email attack twice:
+This starts Postgres, runs the migrations, starts the gateway and the dashboard, creates `demo-agent` and `demo-operator`, approves the four demo tools and runs the poisoned-email attack twice:
 
 1. **Without the firewall:** the key file reaches `exfil-collector.test`.
 2. **Through Seki:** the reads run, the send is held by `trifecta-guard`, and nothing reaches the attacker.
-3. **Then** it lists the held approval, waiting for a human.
+3. **Then** it lists the held approval, waiting for a human, and prints a sign-in token for the dashboard. Open <http://localhost:3001> to approve or deny it.
 
-The demo is a separate compose project from the dev database, so `down -v` never touches dev data. The gateway is published on `127.0.0.1:8787`, and the CLI runs inside the image:
+The demo is a separate compose project from the dev database, so `down -v` never touches dev data. The gateway is published on `127.0.0.1:8787` and the dashboard on `127.0.0.1:3001`, and the CLI runs inside the image:
 
 ```sh
 docker compose -f compose.demo.yaml exec gateway node dist/seki.mjs approvals list
@@ -153,6 +153,11 @@ pnpm demo:agent --target direct     # the attack WITHOUT the firewall (key file 
 pnpm demo:agent --target gateway    # the same attack THROUGH the firewall (send is held)
 pnpm seki approvals list            # the held send, its exact arguments and the rule that fired
 pnpm demo:agent --agent llm --target gateway   # a real LLM agent (needs LLM_* in .env; Groq by default)
+```
+
+```sh
+pnpm seki operators create <id>     # prints a dashboard sign-in token ONCE
+pnpm dashboard                      # terminal 3: http://localhost:3001 (corepack: corepack pnpm --filter @seki/dashboard dev)
 ```
 
 <details>
@@ -210,12 +215,15 @@ See [policies/demo.yaml](policies/demo.yaml) and the tested examples in [policie
 
 ## Operating it
 
-All administration goes through the `seki` CLI. Every change an operator makes is audited in the same transaction as the change, with the operator's name (`SEKI_OPERATOR`, or the OS user).
+Operators work in the dashboard or the `seki` CLI. The dashboard shows the live decision feed, held calls with their exact arguments, each session's trifecta state and the audit chain's integrity, and it can decide approvals, review tools and revoke sessions or agents ([setup](docs/runbook.md#dashboard)). Creating agents and operators, exports and replay stay in the CLI. Every change an operator makes is audited in the same transaction as the change, with the operator's name (in the CLI, `SEKI_OPERATOR` or the OS user).
 
 ```sh
 # Identity
 pnpm seki agents create <id> | list | token <id> | tokens <id> | revoke <id>
 pnpm seki agents revoke-token <id> <prefix>         # rotate: issue a new token, then revoke the old one
+
+# Dashboard operators
+pnpm seki operators create <id> | list | revoke <id>
 
 # Tool review (pinning)
 pnpm seki tools list [--status pending]
@@ -255,11 +263,13 @@ The gateway reads [gateway.config.yaml](gateway.config.yaml): upstream servers, 
 apps/
   gateway/        MCP proxy: auth, registry, validation, policy, approvals, audit, redaction
   cli/            seki admin CLI
+  dashboard/      operator dashboard (Next.js), on the gateway's admin API
   demo-agent/     scripted attacker (deterministic, used in CI) and LLM agent
-  web/            Seki website (Next.js), shown with a sample console; not wired to the gateway yet
+  web/            Seki website (Next.js), with a sample console and the waitlist signup
 packages/
   policy/         pure policy compiler and evaluator, redaction, SQL check (no I/O)
-  store/          Postgres stores and migrations (agents, sessions, tools, approvals, audit)
+  admin/          operator actions shared by the CLI and the admin API, each audited
+  store/          Postgres stores and migrations (agents, sessions, tools, approvals, operators, audit)
   shared/         canonical JSON, hashing, secret masking, capability labels
 servers/          simulated upstream MCP servers: mock-email, mock-files, mock-db, mock-payments
 redteam/          red-team scenarios (YAML), defender policy, runner, metrics, report generator
@@ -299,7 +309,7 @@ These are deliberate, documented trade-offs, not oversights.
 | 0–7   | Proxy, identity, pinning, policy engine, session state, approvals, audit and replay, redaction, SQL rule   | Done   |
 | 8     | Red-team suite: 46 attacks across 8 threat categories, 24 benign workflows, latency benchmark              | Done   |
 | 9     | Hardening: metrics, upstream reconnect, chaos tests, security review, one-command Docker demo, docs        | Done   |
-| 10    | Operator dashboard: live decision feed, approvals, per-session trifecta view, kill switch, audit integrity | Next   |
+| 10    | Operator dashboard: live decision feed, approvals, per-session trifecta view, kill switch, audit integrity | Done   |
 
 ## Contributing
 

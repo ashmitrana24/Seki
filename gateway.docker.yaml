@@ -8,6 +8,13 @@ server:
   # and the port published on the host use them; the demo container uses gateway:8787.
   allowedHosts: ["gateway:8787", "127.0.0.1:8787", "localhost:8787"]
 
+# The dashboard's API. Reachable only inside the demo network, by the dashboard container.
+admin:
+  host: 0.0.0.0
+  port: 8788
+  allowedHosts: ["gateway:8788"]
+  allowedOrigins: ["http://localhost:3001", "http://127.0.0.1:3001"]
+
 policy: policies/demo.yaml
 
 registry:
