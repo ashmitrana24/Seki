@@ -5,13 +5,21 @@ import type { NextConfig } from "next";
 // stays same-origin and SameSite=Strict holds.
 const adminUrl = process.env["ADMIN_URL"] ?? "http://127.0.0.1:8788";
 
+const repoRoot = join(import.meta.dirname, "../..");
+
 const nextConfig: NextConfig = {
+  // The Docker image sets this to get a self-contained server. Not the default, because
+  // `next start` does not support it.
+  ...(process.env["NEXT_OUTPUT"] === "standalone" && {
+    output: "standalone",
+    outputFileTracingRoot: repoRoot,
+  }),
   reactStrictMode: true,
   devIndicators: false,
   // Compression would buffer the live event stream.
   compress: false,
   // pnpm workspace: packages are linked from the repo root's node_modules.
-  turbopack: { root: join(import.meta.dirname, "../..") },
+  turbopack: { root: repoRoot },
   rewrites: () =>
     Promise.resolve([{ source: "/api/:path*", destination: `${adminUrl}/admin/:path*` }]),
 };

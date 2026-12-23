@@ -1,6 +1,7 @@
 # One-command demo: the poisoned-email attack, first with no firewall, then through Seki.
 #
 #   docker compose -f compose.demo.yaml up --build       (Ctrl+C when the demo has printed)
+#   http://localhost:3001                                (the dashboard; the demo prints a token)
 #   docker compose -f compose.demo.yaml down -v          (removes the demo's containers and data)
 #
 # A separate project from compose.yaml, with its own database volume and no published
@@ -42,8 +43,16 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
-  # The operator's part: create the demo agent and approve the four tools the scenario uses
-  # (trust-on-first-use is off). Idempotent, so `up` can run again without `down -v`.
+  dashboard:
+    build: { context: ., target: dashboard }
+    image: seki-dashboard:demo
+    ports:
+      - "127.0.0.1:3001:3001"
+    depends_on:
+      gateway: { condition: service_healthy }
+
+  # The operator's part: create the demo agent and a dashboard operator, and approve the four
+  # tools the scenario uses (trust-on-first-use is off). Idempotent, so `up` can run again without `down -v`.
   seed:
     <<: *app
     volumes:
@@ -54,6 +63,9 @@ services:
       - |
         if [ ! -s token/demo-agent ]; then
           node dist/seki.mjs agents create demo-agent | sed -n 's/^  \(seki_.*\)$$/\1/p' > token/demo-agent
+        fi
+        if [ ! -s token/demo-operator ]; then
+          node dist/seki.mjs operators create demo-operator | sed -n 's/^  \(seki_op_.*\)$$/\1/p' > token/demo-operator
         fi
         for tool in email__read_inbox email__send_email files__read_file files__list_files; do
           if node dist/seki.mjs tools list --status pending | grep -q "^$$tool "; then
@@ -80,6 +92,9 @@ services:
           --config gateway.docker.yaml --target gateway --gateway-url http://gateway:8787/mcp
         echo; echo "=== Held for a human (decide with: seki approvals approve|deny <id>) ==="
         node dist/seki.mjs approvals list
+        echo; echo "=== Decide it in the dashboard ==="
+        echo "Open http://localhost:3001 and sign in with this demo-only token:"
+        cat token/demo-operator
     depends_on:
       seed: { condition: service_completed_successfully }
 
