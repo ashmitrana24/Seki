@@ -313,6 +313,7 @@ These are deliberate, documented trade-offs, not oversights.
 
 ## Contributing
 
+- Found a vulnerability? Report it privately: see [SECURITY.md](SECURITY.md).
 - `pnpm check` must pass: strict TypeScript, ESLint, Prettier, and unit and integration tests.
 - Every bug fix starts with a failing test.
 - Significant decisions get an ADR in [docs/adr](docs/adr/README.md).
