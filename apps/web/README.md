@@ -35,6 +35,6 @@ Copy `.env.example` to `.env.local`, create the waitlist database, and restart. 
 ## Before launch
 
 - Prices are placeholders: change `PLANS` in `content/site.ts` and remove the "Placeholder price" line in `components/Pricing.tsx`.
-- Privacy and terms say "soon" in `components/Footer.tsx`.
+- Privacy and terms (`app/privacy`, `app/terms`) describe what the code does today. Update them if you add analytics, cookies or another place that stores data. The contact address is in `components/LegalPage.tsx`.
 - Set `NEXT_PUBLIC_SITE_URL` to your domain so the link preview image works.
 - The features, FAQ and sample calls describe the planned product. Check each one against what you ship.
