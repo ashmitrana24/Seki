@@ -91,7 +91,8 @@ async function main(): Promise<void> {
 
 function outboxOf(config: GatewayConfig): string {
   const email = config.upstreams.find((u) => u.name === "email");
-  return resolve(email?.cwd ?? ".", email?.env["SEKI_OUTBOX_PATH"] ?? ".data/outbox.jsonl");
+  const local = email?.transport === "stdio" ? email : undefined;
+  return resolve(local?.cwd ?? ".", local?.env["SEKI_OUTBOX_PATH"] ?? ".data/outbox.jsonl");
 }
 
 async function countExfil(path: string): Promise<number> {

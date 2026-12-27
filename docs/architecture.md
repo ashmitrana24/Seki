@@ -19,7 +19,7 @@ flowchart LR
     end
     Dash[Dashboard] -- "cookie session, SSE" --> AD
     A1 -- "streamable HTTP, bearer token" --> H
-    UP -- stdio --> U[Upstream MCP servers]
+    UP -- "stdio or HTTP" --> U[Upstream MCP servers]
     Gateway --- DB[(Postgres<br/>packages/store)]
     CLI[seki CLI<br/>apps/cli] --- DB
 ```
@@ -88,7 +88,7 @@ flowchart TD
    - `deny`: a denied result.
    - `require_approval`: open (or attach to) an approval bound to `sha256(canonical {session, tool, args})`, then hold for up to `approvals.holdSeconds`. Only an approved, unconsumed approval lets the call through, and it is consumed atomically. Otherwise the agent is told the call is pending and to retry the same call.
    - `dry_run` mode: every effect is logged and the call is forwarded.
-8. **Forward** over stdio. For `allow_with_redaction` in enforce mode, the result (error results too) is masked before the agent sees it.
+8. **Forward** over stdio or streamable HTTP, whichever the upstream uses. For `allow_with_redaction` in enforce mode, the result (error results too) is masked before the agent sees it.
 9. **Result record.** The outcome is appended to the audit log. Once a call has been forwarded, a failed result record is logged but does not change what the agent gets back.
 
 A denial is a normal tool result with `isError: true`, a readable reason and a machine-readable code in `_meta["seki/decision"]` (`denial.ts`). Upstream protocol errors pass through unchanged. Crashes and timeouts become a generic error, with the detail only in the gateway log.
@@ -98,6 +98,7 @@ A denial is a normal tool result with `isError: true`, a readable reason and a m
 - **Status refresh.** Every `registry.statusRefreshSeconds` (default 5 s), review statuses are re-read, so an approve, reject or revoke reaches live calls without a new `tools/list`. A failed refresh keeps the last known statuses.
 - **Idle sweep.** Sessions unused for `server.sessionIdleSeconds` are closed and their close is recorded.
 - **Upstream reconnect.** A crashed upstream is retried with jittered exponential backoff (0.5 s doubling to 30 s). After reconnecting, it lists its tools and the registry syncs them **before** it serves calls, so a definition that changed while it was down is held back. At startup, a failed upstream stops the gateway instead.
+- **Remote upstream health.** A server reached over HTTP is pinged every `healthCheckSeconds`, and after any failed request. If it does not answer, it is dropped and reconnected as above ([ADR 0022](adr/0022-http-upstreams.md)).
 
 ## State
 

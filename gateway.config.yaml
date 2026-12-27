@@ -1,5 +1,6 @@
 # Seki: local development config.
-# Upstream servers are spawned over stdio. `node` resolves to the running Node binary,
+# These upstream servers are spawned over stdio. For a remote server over HTTP, see
+# docs/runbook.md, "Remote upstreams". `node` resolves to the running Node binary,
 # and `--import tsx` runs the TypeScript sources directly (dev only).
 server:
   host: 127.0.0.1

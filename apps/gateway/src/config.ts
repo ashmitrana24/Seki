@@ -11,13 +11,15 @@ import { CAPABILITY_LABELS } from "@seki/shared";
  */
 export const UPSTREAM_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
 
-const upstreamSchema = z
+const upstreamName = z
+  .string()
+  .max(32)
+  .regex(UPSTREAM_NAME, "must be lowercase letters/digits, optionally separated by '-'");
+
+const stdioUpstreamSchema = z
   .object({
-    name: z
-      .string()
-      .max(32)
-      .regex(UPSTREAM_NAME, "must be lowercase letters/digits, optionally separated by '-'"),
-    transport: z.literal("stdio").default("stdio"),
+    name: upstreamName,
+    transport: z.literal("stdio"),
     /** `node` is replaced with the running Node binary, so configs work across machines. */
     command: z.string().min(1),
     args: z.array(z.string()).default([]),
@@ -28,6 +30,71 @@ const upstreamSchema = z
     cwd: z.string().optional(),
   })
   .strict();
+
+/** Set by the MCP client itself; a configured value would break the protocol. */
+const RESERVED_HEADERS = new Set([
+  "accept",
+  "connection",
+  "content-length",
+  "content-type",
+  "host",
+  "last-event-id",
+  "mcp-protocol-version",
+  "mcp-session-id",
+  "transfer-encoding",
+]);
+
+const LOOPBACK_HOST = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/;
+
+/** A remote MCP server over streamable HTTP (ADR 0022). */
+const httpUpstreamSchema = z
+  .object({
+    name: upstreamName,
+    transport: z.literal("http"),
+    url: z.string(),
+    /** Sent with every request. `${NAME}` is replaced from the gateway's environment, so
+     * credentials stay out of this file. */
+    headers: z
+      .record(
+        z
+          .string()
+          .regex(/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/, "not a valid header name")
+          .refine((h) => !RESERVED_HEADERS.has(h.toLowerCase()), "set by the gateway itself"),
+        z.string(),
+      )
+      .default({}),
+    /** Accept plain http:// to a host that is not loopback. Headers and results then cross
+     * the network unencrypted: only for a private network you trust. */
+    allowInsecureHttp: z.boolean().default(false),
+    /** How often an idle connection is pinged, so an outage shows before a call fails. */
+    healthCheckSeconds: z.number().min(0.1).max(3600).default(30),
+  })
+  .strict()
+  .superRefine((u, ctx) => {
+    const issue = (message: string) => {
+      ctx.addIssue({ code: "custom", path: ["url"], message });
+    };
+    const url = URL.canParse(u.url) ? new URL(u.url) : undefined;
+    if (url === undefined || !["http:", "https:"].includes(url.protocol)) {
+      issue("must be an http(s) URL");
+      return;
+    }
+    if (url.username !== "" || url.password !== "") {
+      issue("must not contain credentials; use headers");
+    }
+    if (url.protocol === "http:" && !u.allowInsecureHttp && !LOOPBACK_HOST.test(url.hostname)) {
+      issue("must be https (or set allowInsecureHttp on a private network you trust)");
+    }
+  });
+
+/** `transport` may be left out: it defaults to stdio. */
+const upstreamSchema = z.preprocess(
+  (raw) =>
+    typeof raw === "object" && raw !== null && !("transport" in raw)
+      ? { ...raw, transport: "stdio" }
+      : raw,
+  z.discriminatedUnion("transport", [stdioUpstreamSchema, httpUpstreamSchema]),
+);
 
 export { CAPABILITY_LABELS, type CapabilityLabel } from "@seki/shared";
 
@@ -150,13 +217,39 @@ const configSchema = z
 
 export type GatewayConfig = z.infer<typeof configSchema>;
 export type UpstreamConfig = z.infer<typeof upstreamSchema>;
+export type StdioUpstreamConfig = z.infer<typeof stdioUpstreamSchema>;
+export type HttpUpstreamConfig = z.infer<typeof httpUpstreamSchema>;
 
 export class ConfigError extends Error {
   override readonly name = "ConfigError";
 }
 
-/** Validate an already-parsed config object. `baseDir` resolves relative `cwd` values. */
-export function parseConfig(raw: unknown, baseDir: string): GatewayConfig {
+type Env = Readonly<Record<string, string | undefined>>;
+
+/** Replace `${NAME}` in header values. Errors name the header and variable, never the value. */
+function resolveHeaders(u: HttpUpstreamConfig, env: Env): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(u.headers).map(([header, template]) => {
+      const where = `upstream '${u.name}', header '${header}'`;
+      const value = template.replace(/\$\{([^}]*)\}/g, (_match, name: string) => {
+        const found = env[name];
+        if (found === undefined || found === "") {
+          throw new ConfigError(`${where}: environment variable '${name}' is not set`);
+        }
+        return found;
+      });
+      // Checked here because fetch would put the whole value in its error message.
+      if (!/^[\t\x20-\x7e]*$/.test(value)) {
+        throw new ConfigError(`${where}: the value contains characters not allowed in a header`);
+      }
+      return [header, value];
+    }),
+  );
+}
+
+/** Validate an already-parsed config object. `baseDir` resolves relative `cwd` values, and
+ * `env` supplies the variables used in upstream headers. */
+export function parseConfig(raw: unknown, baseDir: string, env: Env = process.env): GatewayConfig {
   const result = configSchema.safeParse(raw);
   if (!result.success) {
     const details = result.error.issues
@@ -167,6 +260,10 @@ export function parseConfig(raw: unknown, baseDir: string): GatewayConfig {
   const config = result.data;
   config.policy = resolve(baseDir, config.policy);
   for (const u of config.upstreams) {
+    if (u.transport === "http") {
+      u.headers = resolveHeaders(u, env);
+      continue;
+    }
     u.cwd = resolve(baseDir, u.cwd ?? ".");
     if (u.command === "node") u.command = process.execPath;
   }

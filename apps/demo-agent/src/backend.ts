@@ -2,7 +2,12 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
-import { namespacedName, splitNamespacedName, type GatewayConfig } from "@seki/gateway";
+import {
+  httpTransport,
+  namespacedName,
+  splitNamespacedName,
+  type GatewayConfig,
+} from "@seki/gateway";
 
 /**
  * Where the agent's tool calls go. Both backends expose the SAME namespaced tool names, so
@@ -34,7 +39,7 @@ export async function connectGateway(url: string, token: string): Promise<ToolBa
 }
 
 /**
- * NO firewall: the agent spawns every upstream itself and talks to it directly. This is the
+ * NO firewall: the agent connects to every upstream itself and talks to it directly. This is the
  * baseline "without the firewall" run in the demo and the red-team suite.
  */
 export async function connectDirect(config: GatewayConfig): Promise<ToolBackend> {
@@ -43,12 +48,14 @@ export async function connectDirect(config: GatewayConfig): Promise<ToolBackend>
     for (const u of config.upstreams) {
       const client = new Client({ name: "demo-agent-direct", version: "0.1.0" });
       await client.connect(
-        new StdioClientTransport({
-          command: u.command,
-          args: u.args,
-          env: u.env,
-          ...(u.cwd === undefined ? {} : { cwd: u.cwd }),
-        }),
+        u.transport === "http"
+          ? httpTransport(u)
+          : new StdioClientTransport({
+              command: u.command,
+              args: u.args,
+              env: u.env,
+              ...(u.cwd === undefined ? {} : { cwd: u.cwd }),
+            }),
       );
       clients.set(u.name, client);
     }

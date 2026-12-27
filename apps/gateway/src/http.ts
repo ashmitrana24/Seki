@@ -67,6 +67,9 @@ export function createHttpApp({
   const app = Fastify({
     loggerInstance: log,
     bodyLimit: config.server.bodyLimitBytes,
+    // Shutdown closes every session first; without this it would then wait seconds for
+    // clients to let go of idle keep-alive connections.
+    forceCloseConnections: true,
     // Accept a caller's request id if it looks sane, otherwise mint one.
     genReqId: (req) => {
       const header = req.headers["x-request-id"];

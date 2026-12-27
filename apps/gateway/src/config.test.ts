@@ -9,8 +9,11 @@ describe("parseConfig", () => {
   it("applies defaults and resolves node + cwd", () => {
     const config = parseConfig({ ...base, upstreams: [upstream] }, "/base");
     expect(config.server).toMatchObject({ host: "127.0.0.1", port: 8787, maxSessions: 1000 });
-    expect(config.upstreams[0]?.command).toBe(process.execPath);
-    expect(config.upstreams[0]?.cwd).toMatch(/base$/);
+    expect(config.upstreams[0]).toMatchObject({
+      transport: "stdio",
+      command: process.execPath,
+      cwd: expect.stringMatching(/base$/) as string,
+    });
   });
 
   it.each([
@@ -32,6 +35,58 @@ describe("parseConfig", () => {
   ])("rejects %s with a path in the message", (_label, raw, path) => {
     expect(() => parseConfig(raw, "/")).toThrow(ConfigError);
     expect(() => parseConfig(raw, "/")).toThrow(path);
+  });
+});
+
+describe("http upstreams", () => {
+  const remote = { name: "crm", transport: "http", url: "https://mcp.example.com/mcp" };
+  const parse = (upstream: object, env: Record<string, string> = {}) =>
+    parseConfig({ ...base, upstreams: [{ ...remote, ...upstream }] }, "/base", env).upstreams[0];
+
+  it("fills header variables from the environment", () => {
+    const u = parse({ headers: { Authorization: "Bearer ${CRM_TOKEN}" } }, { CRM_TOKEN: "abc" });
+    expect(u).toMatchObject({ transport: "http", headers: { Authorization: "Bearer abc" } });
+  });
+
+  it.each([{}, { CRM_TOKEN: "" }])("refuses a missing or empty variable (%o)", (env) => {
+    expect(() => parse({ headers: { Authorization: "Bearer ${CRM_TOKEN}" } }, env)).toThrow(
+      /header 'Authorization': environment variable 'CRM_TOKEN' is not set/,
+    );
+  });
+
+  it("does not repeat an invalid header value in the error", () => {
+    let message = "";
+    try {
+      parse({ headers: { "X-Key": "${KEY}" } }, { KEY: "s3cret\nvalue" });
+    } catch (err) {
+      message = (err as Error).message;
+    }
+    expect(message).toMatch(/header 'X-Key'/);
+    expect(message).not.toContain("s3cret");
+  });
+
+  it.each(["http://localhost:9000/mcp", "http://127.0.0.1:9000/mcp", "http://[::1]:9000/mcp"])(
+    "allows plain http to loopback: %s",
+    (url) => {
+      expect(parse({ url })).toMatchObject({ url });
+    },
+  );
+
+  it("allows plain http elsewhere only when asked", () => {
+    const url = "http://crm.internal/mcp";
+    expect(() => parse({ url })).toThrow(/upstreams\.0\.url: must be https/);
+    expect(parse({ url, allowInsecureHttp: true })).toMatchObject({ url });
+  });
+
+  it.each([
+    ["a lookalike of loopback", { url: "http://127.0.0.1.evil.example/mcp" }, "must be https"],
+    ["credentials in the URL", { url: "https://u:p@mcp.example.com/" }, "credentials"],
+    ["another scheme", { url: "file:///etc/passwd" }, "must be an http(s) URL"],
+    ["a reserved header", { headers: { "Mcp-Session-Id": "x" } }, "headers.Mcp-Session-Id"],
+    ["stdio fields", { command: "node" }, "upstreams.0"],
+    ["an unknown transport", { transport: "sse" }, "upstreams.0.transport"],
+  ])("rejects %s", (_label, upstream, message) => {
+    expect(() => parse(upstream)).toThrow(message);
   });
 });
 

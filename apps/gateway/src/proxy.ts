@@ -22,7 +22,7 @@ import { DENIAL_META_KEY, denied } from "./denial.js";
 import type { Logger } from "./logger.js";
 import { UNKNOWN_TOOL, type Metrics } from "./metrics.js";
 import type { ToolRegistry } from "./registry.js";
-import { UpstreamUnavailableError, type UpstreamPool } from "./upstreams.js";
+import { LOCAL_ERRORS, UpstreamUnavailableError, type UpstreamPool } from "./upstreams.js";
 
 export interface ProxyContext {
   pool: UpstreamPool;
@@ -385,13 +385,6 @@ async function handleCall(
 }
 
 const MAX_TOOL_NAME = 128;
-
-/** Errors the SDK raises on our side of the connection (the upstream died or went silent),
- * not answers from the upstream. They are failures, not errors to pass through. */
-const LOCAL_ERRORS: ReadonlySet<number> = new Set([
-  ErrorCode.ConnectionClosed,
-  ErrorCode.RequestTimeout,
-]);
 
 function elapsed(started: number): number {
   return Math.round((performance.now() - started) * 1000) / 1000;
