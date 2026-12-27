@@ -14,7 +14,7 @@ export function Faq() {
       </div>
       <div id="ql">
         {FAQ.map((item, i) => (
-          <FaqItem key={item.q} number={i + 1} question={item.q} answer={item.a} startOpen={i === 0} />
+          <FaqItem key={item.q} number={i + 1} question={item.q} answer={item.a} link={item.link} startOpen={i === 0} />
         ))}
       </div>
     </section>

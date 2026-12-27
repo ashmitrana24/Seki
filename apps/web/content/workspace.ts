@@ -1,87 +1,102 @@
-/* Files shown in the sample console */
+/**
+ * Files shown in the sample console. policy.yaml and gateway.config.yaml are valid Seki files:
+ * apps/gateway/test/site-sample.test.ts loads them into the real engine.
+ */
 export const FILES: Record<string, string> = {
-  "policy.yaml": `# Who gets waved through, and who gets stopped.
+  "policy.yaml": `# Anything not allowed here is denied.
 version: 1
-default: allow
+
+agents:
+  my-agent:
+    tools: ["tickets__*", "customers__*", "files__*", "payments__*", "db__*",
+            "email__*", "cloud__*", "git__*", "keys__*"]
 
 rules:
-  - name: "money over the limit"
-    tool: payments.refund
-    when: "amount > 100"
-    then: hold
+  - id: refunds-over-the-limit
+    effect: require_approval
+    match: { tool: payments__refund }
+    when: { args.amount: { gt: 100 } }
 
-  - name: "big payments"
-    tool: payments.create
-    when: "amount > 1000"
-    then: hold
+  - id: big-payments
+    effect: require_approval
+    match: { tool: payments__create }
+    when: { args.amount: { gt: 1000 } }
 
-  - name: "anything that deletes"
-    tool: "*.delete"
-    then: hold
+  - id: anything-destructive
+    effect: require_approval
+    match: { labels_any: [destructive] }
 
-  - name: "destructive sql"
-    tool: db.query
-    when: "statement has DROP or TRUNCATE"
-    then: hold
+  - id: sql-that-is-not-a-plain-read
+    effect: require_approval
+    match: { tool: db__query }
+    when: { args.sql: { not_sql: { select_only: true, schemas: [shop] } } }
 
-  - name: "email outside the team"
-    tool: email.send
-    when: "recipients > 10"
-    then: hold
+  - id: email-to-many-people
+    effect: require_approval
+    match: { tool: email__send }
+    when: { args.recipients: { gt: 10 } }
 
-  - name: "public links"
-    tool: files.share
-    when: "link is public"
-    then: hold
+  - id: public-links
+    effect: require_approval
+    match: { tool: files__share }
+    when: { args.link: { eq: "public" } }
 
-  - name: "pushes to main"
-    tool: git.push
-    when: "branch is main"
-    then: hold
+  - id: pushes-to-main
+    effect: require_approval
+    match: { tool: git__push }
+    when: { args.branch: { eq: "main" } }
 
-  - name: "more than a few servers"
-    tool: cloud.scale
-    when: "servers > 5"
-    then: hold
+  - id: more-than-a-few-servers
+    effect: require_approval
+    match: { tool: cloud__scale }
+    when: { args.servers: { gt: 5 } }
 
-  - name: "changing a secret"
-    tool: keys.rotate
-    then: hold
+  - id: changing-a-secret
+    effect: require_approval
+    match: { tool: keys__rotate }
 
-  - name: "secrets stay put"
-    tool: files.read
-    when: "path matches .env"
-    then: deny
+  - id: secrets-stay-put
+    effect: deny
+    match: { tool: files__read }
+    when: { args.path: { regex: ".*[.]env.*" } }`,
+  "gateway.config.yaml": `# The tools behind the checkpoint.
+policy: policy.yaml
 
 approvals:
-  wait: 10m
-  on_silence: deny`,
-  "servers.yaml": `# The tools behind the checkpoint.
-servers:
-  payments:
+  ttlSeconds: 600 # no answer in 10 minutes means no
+
+upstreams:
+  - name: payments
+    transport: http
     url: "https://mcp.example.com/payments"
-  db:
+    headers: { Authorization: "Bearer \${PAYMENTS_TOKEN}" }
+  - name: db
+    transport: http
     url: "https://mcp.example.com/db"
-  email:
+  - name: email
+    transport: http
     url: "https://mcp.example.com/email"
-  cloud:
-    url: "https://mcp.example.com/cloud"
-  git:
-    url: "https://mcp.example.com/git"
-  keys:
-    url: "https://mcp.example.com/keys"
-  files:
-    command: "files-mcp ./workspace"`,
+  - name: files
+    command: files-mcp
+    args: ["./workspace"]
+
+# What each tool can do. Rules can use these labels.
+tools:
+  payments__refund: { labels: [spends_money], spend_arg: amount }
+  db__query: { labels: [reads_private] }
+  email__send: { labels: [sends_external] }
+  files__read: { labels: [reads_private] }
+  files__delete: { labels: [destructive] }`,
   "today.log": `# Sample log. Every decision, in order.
-09:00:02  allow  tickets.list      "open"
-09:00:09  allow  customers.read    "id 1182"
-09:04:31  allow  files.edit        "config/app.yaml"
-09:09:12  hold   email.send        "4,120 recipients"
-09:09:40  deny   email.send        "by you, 28s"
-09:12:05  hold   payments.refund   "$18,400"
-09:12:51  deny   payments.refund   "by you, 46s"
-09:12:58  hold   db.query          "DROP TABLE orders"
-09:22:58  deny   db.query          "no answer in 10m"`,
+09:00:02  allow  tickets__list      "open"
+09:00:09  allow  customers__read    "id 1182"
+09:04:31  allow  files__edit        "config/app.yaml"
+09:09:12  hold   email__send        "4,120 recipients"
+09:09:40  deny   email__send        "by you, 28s"
+09:12:05  hold   payments__refund   "$18,400"
+09:12:51  deny   payments__refund   "by you, 46s"
+09:12:58  hold   db__query          "DROP TABLE orders"
+09:22:58  deny   db__query          "no answer in 10m"`,
   "readme.md": `# Seki
 A checkpoint between AI agents and the tools they use.
 

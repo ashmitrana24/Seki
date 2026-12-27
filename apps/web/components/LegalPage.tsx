@@ -7,8 +7,8 @@ export function ContactLink() {
   return <a href={`mailto:${CONTACT}`}>{CONTACT}</a>;
 }
 
-/** The frame of the privacy and terms pages: no engine, no animation, only text. */
-export function LegalPage({ title, updated, children }: { title: string; updated: string; children: ReactNode }) {
+/** The frame of the privacy, terms and 404 pages: no engine, no animation, only text. */
+export function LegalPage({ title, updated, children }: { title: string; updated?: string; children: ReactNode }) {
   return (
     <>
       <LogoSprite />
@@ -22,7 +22,7 @@ export function LegalPage({ title, updated, children }: { title: string; updated
         </header>
         <main>
           <h1>{title}</h1>
-          <p className="m">Last updated {updated}</p>
+          {updated && <p className="m">Last updated {updated}</p>}
           {children}
         </main>
         <footer className="m">

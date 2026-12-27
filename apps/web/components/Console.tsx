@@ -10,7 +10,7 @@ const NAMES = Object.keys(FILES);
 const HELP = `demo              watch a call get held
 pending           what is waiting for you
 approve | deny    answer it
-check <tool> <n>  test a call, e.g. check payments.refund 500
+check <tool> <n>  test a call, e.g. check payments__refund 500
 ls, cat <file>, clear`;
 
 type Tone = "" | "o" | "y";
@@ -23,7 +23,7 @@ interface Line {
 export function Console() {
   const [file, setFile] = useState("policy.yaml");
   const [lines, setLines] = useState<Line[]>([{ id: 0, text: "Sample terminal. Type help, or try demo.", tone: "" }]);
-  const [pending, setPending] = useState<string | null>('db.query "DROP TABLE orders"');
+  const [pending, setPending] = useState<string | null>('db__query "DROP TABLE orders"');
   const [termOpen, setTermOpen] = useState(true);
   const [findOpen, setFindOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -44,12 +44,12 @@ export function Console() {
   const playDemo = useCallback(
     (delay = 0) => {
       const steps: [number, string, Tone][] = [
-        [300, 'agent  > tickets.list "open"', ""],
-        [900, "ALLOW  tickets.list", "y"],
-        [1700, "agent  > payments.refund 18400", ""],
+        [300, 'agent  > tickets__list "open"', ""],
+        [900, "ALLOW  tickets__list", "y"],
+        [1700, "agent  > payments__refund 18400", ""],
         [
           2500,
-          "HOLD   payments.refund 18400\n       Over the limit of 100. Nothing has run.\n       Type approve or deny.",
+          "HOLD   payments__refund 18400\n       Over the limit of 100. Nothing has run.\n       Type approve or deny.",
           "o",
         ],
       ];
@@ -57,7 +57,7 @@ export function Console() {
         timers.current.push(
           setTimeout(() => {
             print(text, tone);
-            if (tone === "o") setPending("payments.refund 18400");
+            if (tone === "o") setPending("payments__refund 18400");
           }, delay + at),
         );
     },
@@ -107,9 +107,9 @@ export function Console() {
         print((command === "approve" ? "Approved. The call runs: " : "Denied. The call never ran: ") + pending, "y");
         { setPending(null); return; }
       case "check": {
-        if (!rest) { print("Which tool? Try: check payments.refund 500"); return; }
-        const decision = checkCall(rest);
-        if (decision === "deny") { print("DENY   secrets stay put", "o"); return; }
+        if (!rest) { print("Which tool? Try: check payments__refund 500"); return; }
+        const { decision, why } = checkCall(rest);
+        if (decision === "deny") { print(`DENY   ${rest}\n       ${why}`, "o"); return; }
         if (decision === "allow") { print("ALLOW  " + rest, "y"); return; }
         print("HOLD   " + rest + "\nType approve or deny.", "o");
         setPending(rest); return;
@@ -143,7 +143,7 @@ export function Console() {
     rows.forEach((l, i) => {
       const s = l.search(/\S/);
       if (s < 0) return;
-      x.fillStyle = /hold|deny/.test(l) ? "#f04e23" : "#8a8a8a";
+      x.fillStyle = /hold|require_approval|deny/.test(l) ? "#f04e23" : "#8a8a8a";
       x.fillRect(6 + s * 1.2, 8 + i * 5, Math.min(58 - s, l.length * 1.1), 2);
     });
     x.fillStyle = "#ffffff18";
@@ -316,7 +316,7 @@ function CodeLine({ text }: { text: string }) {
         {key && <span className="k">{key}</span>}
         {part
           .slice(key.length)
-          .split(/\b(hold|deny)\b/)
+          .split(/\b(hold|require_approval|deny)\b/)
           .map((w, j) =>
             j % 2 ? (
               <span key={j} className="s">

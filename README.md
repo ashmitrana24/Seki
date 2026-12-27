@@ -210,7 +210,7 @@ rules:
 
 - **Conditions** address `args.*`, `session.*` and `agent.*`. `agent.used_labels`, `agent.private_data_seen` and `agent.untrusted_content_seen` cover every session of the agent in the last 30 minutes, so a new session does not reset them. Use them for taint rules.
 - **Positive operators need proof:** a missing value, a wrong type or anything unparseable fails them. Each `not_*` operator is the exact negation of its positive form.
-- **Operators:** `eq`, `in`, `regex`, `lt`/`gt`, `path_prefix`, `domain_in`, `contains`, `exists`, `sql`, and their negations.
+- **Operators:** `eq`, `in`, `regex`, `lt`/`gt`, `path_prefix`, `domain_in`, `contains`, `exists`, `sql`, and their negations. `regex` must match the whole value (write `".*[.]env.*"`, not `"[.]env"`), and `contains` looks for an item in a list, not for text in a string.
 - **Capability labels** come from the gateway config, so one rule covers every tool with the same capability: `reads_private`, `ingests_untrusted`, `sends_external`, `destructive`, `spends_money`. Unlabelled tools get every label.
 
 See [policies/demo.yaml](policies/demo.yaml) and the tested examples in [policies/examples](policies/examples): support agent, trifecta, payments limit, SELECT-only.
