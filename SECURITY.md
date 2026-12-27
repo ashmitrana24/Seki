@@ -18,7 +18,7 @@ Seki is maintained by one person, so there is no guaranteed response time and no
 
 ## Supported versions
 
-There are no versioned releases yet. Fixes go to `main` only.
+Only the latest release gets security fixes. They ship as a new version, listed in the [changelog](CHANGELOG.md).
 
 ## Scope
 

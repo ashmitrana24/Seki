@@ -4,7 +4,9 @@
 # - `--target dashboard`: the operator dashboard as a Next.js standalone server.
 
 # Pinned by digest so a re-pushed tag cannot change what runs; update tag and digest together.
-FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS deps
+# The build stages run on the building machine's own platform, whatever the target: their
+# output is plain JavaScript, so nothing needs emulating.
+FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS deps
 WORKDIR /src
 RUN corepack enable
 COPY . .
@@ -32,7 +34,7 @@ USER node
 EXPOSE 3001
 CMD ["node", "apps/dashboard/server.js"]
 
-FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS gateway
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /src/dist ./dist
@@ -41,6 +43,8 @@ COPY --from=build /src/policies ./policies
 COPY --from=build /src/gateway.docker.yaml ./
 # Mount points for the demo's volumes; a fresh named volume takes this ownership.
 RUN mkdir .data token && chown node:node .data token
+# `docker compose exec gateway seki <command>`
+RUN printf '#!/bin/sh\nexec node /app/dist/seki.mjs "$@"\n' > /usr/local/bin/seki && chmod +x /usr/local/bin/seki
 USER node
 EXPOSE 8787
 CMD ["node", "dist/gateway.mjs"]

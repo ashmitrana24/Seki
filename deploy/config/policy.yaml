@@ -1,0 +1,31 @@
+# Seki policy. Anything not allowed here is denied. The strictest matching rule wins,
+# whatever the order. Reference: README.md, "Writing policies".
+version: 1
+
+# dry_run logs what would happen and enforces nothing. Change it to `enforce` once the
+# decisions in the dashboard look right.
+mode: dry_run
+
+agents:
+  my-agent:
+    tools: ["learn__*"]
+
+rules:
+  - id: trifecta-guard
+    description: This agent has seen private data and untrusted content; sending needs a human.
+    effect: require_approval
+    match: { labels_any: [sends_external] }
+    when:
+      agent.private_data_seen: { eq: true }
+      agent.untrusted_content_seen: { eq: true }
+
+  - id: risky-actions-need-a-human
+    description: Deleting, overwriting and spending need a human.
+    effect: require_approval
+    match: { labels_any: [destructive, spends_money] }
+
+  - id: runaway-guard
+    description: More than 60 calls in a minute; the agent looks stuck in a loop.
+    effect: deny
+    when:
+      agent.calls_last_minute: { gt: 60 }
