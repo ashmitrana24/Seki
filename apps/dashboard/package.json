@@ -13,6 +13,7 @@
     "node": ">=22.13.0"
   },
   "dependencies": {
+    "@seki/shared": "workspace:*",
     "@tailwindcss/postcss": "4.3.5",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",

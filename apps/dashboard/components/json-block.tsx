@@ -1,6 +1,8 @@
+import { printableJson } from "@seki/shared/printable";
 import { cn } from "@/lib/utils";
 
-/** Arguments and definitions exactly as recorded, in mono. Secrets arrive already masked. */
+/** Arguments and definitions as recorded, in mono. Secrets arrive already masked; characters
+ * that would hide or reorder text show as escapes. */
 export function JsonBlock({ value, className }: { value: unknown; className?: string }) {
   return (
     <pre
@@ -9,7 +11,7 @@ export function JsonBlock({ value, className }: { value: unknown; className?: st
         className,
       )}
     >
-      {JSON.stringify(value, null, 2)}
+      {printableJson(value)}
     </pre>
   );
 }

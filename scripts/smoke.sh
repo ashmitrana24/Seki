@@ -37,6 +37,7 @@ deploy() {
   $dc exec -T gateway seki tools approve learn__read_file
   $dc exec -T gateway seki audit verify
   token=$($dc exec -T gateway seki operators create smoke | sed -n 's/^  \(seki_op_.*\)$/\1/p')
+  curl -fsSI http://localhost:13001/login | grep -qi "frame-ancestors 'none'"
   # Browser to dashboard to admin API: sign in with the token from the CLI.
   curl -fsS -o /dev/null -H "Origin: http://localhost:3001" -H "content-type: application/json" \
     -d "{\"token\":\"$token\"}" http://localhost:13001/api/login

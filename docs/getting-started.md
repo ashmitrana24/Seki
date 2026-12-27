@@ -102,7 +102,9 @@ In `config/gateway.config.yaml`:
 - set `admin.allowedOrigins` to `["https://seki-dashboard.example.com"]`;
 - set `admin.secureCookie: true`.
 
-Then restart the gateway. Limit the dashboard to your own network or VPN if you can. Do not publish port 8788.
+In `.env`, set `SEKI_METRICS_TOKEN` to a random value. Without it, anyone who can reach the gateway can read `/metrics`, which names your tools.
+
+Then run `docker compose up -d gateway && docker compose restart gateway`. Limit the dashboard to your own network or VPN if you can. Do not publish port 8788.
 
 ## Backup, restore and upgrade
 
@@ -131,6 +133,6 @@ Migrations run before the new gateway starts. They only go forward: to go back a
 
 ## Next
 
-- [Writing policies](../README.md#writing-policies)
+- [Writing policies](policies.md)
 - [Runbook](runbook.md): metrics, alerts, incidents, revoking access. Where it says `pnpm seki …`, use `docker compose exec gateway seki …`.
 - [Limitations](../README.md#limitations) and [known gaps](threat-model.md#known-gaps)

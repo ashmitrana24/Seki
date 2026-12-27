@@ -1,10 +1,40 @@
 # Runbook
 
-Commands are written for a source checkout. In an installation from the images, replace `pnpm seki` with `docker compose exec gateway seki`. Backup and upgrade steps are in [getting started](getting-started.md#backup-restore-and-upgrade).
-
-How to watch, operate and recover a Seki gateway. Commands use `pnpm seki …` from a checkout; in the Docker demo, run the same commands as `docker compose -f compose.demo.yaml exec gateway node dist/seki.mjs …`. Every operator command is audited with the operator's name (`SEKI_OPERATOR`, or the OS user), so set `SEKI_OPERATOR` to your own name.
+How to watch, operate and recover a Seki gateway. Commands are written for a source checkout. In an installation from the images, replace `pnpm seki` with `docker compose exec gateway seki`; in the demo, with `docker compose -f compose.demo.yaml exec gateway seki`. Backup and upgrade steps are in [getting started](getting-started.md#backup-restore-and-upgrade). Every operator command is audited with the operator's name (`SEKI_OPERATOR`, or the OS user), so set `SEKI_OPERATOR` to your own name.
 
 How the pieces fit is in [architecture.md](architecture.md); what each defence is for is in [threat-model.md](threat-model.md).
+
+## Commands
+
+```sh
+# Identity
+pnpm seki agents create <id> | list | token <id> | tokens <id> | revoke <id>
+pnpm seki agents revoke-token <id> <prefix>         # rotate: issue a new token, then revoke the old one
+
+# Dashboard operators
+pnpm seki operators create <id> | list | revoke <id>
+
+# Tool review (pinning)
+pnpm seki tools list [--status pending]
+pnpm seki tools show <tool>                          # full definitions, with injection-heuristic flags
+pnpm seki tools approve|reject <tool> [--hash <prefix>]
+pnpm seki tools revoke <tool>                        # withdraw approval; calls denied within seconds
+
+# Human approvals
+pnpm seki approvals list | show <id>
+pnpm seki approvals approve|deny <id> [--note <text>]
+
+# Kill switch
+pnpm seki sessions list [--agent <id>]
+pnpm seki sessions revoke <id>                       # cut off on its next request; open approvals expire
+
+# Audit and forensics
+pnpm seki audit verify                               # recompute the chain, print the head hash
+pnpm seki audit export [--session <id>]              # JSON Lines, verifiable offline
+pnpm seki replay --session <id> --policy <file>      # what would this policy have decided?
+```
+
+The dashboard covers approvals, tool review and revoking sessions and agents. Creating agents and operators, exports and replay are only in the CLI.
 
 ## Health checks
 
@@ -112,7 +142,7 @@ pnpm seki tools approve <tool> [--hash <prefix>]
 pnpm seki tools reject <tool> [--hash <prefix>]
 ```
 
-Read the full description and schema before approving. Treat any `FLAGS` (injection phrases, hidden Unicode) as a reason to reject unless you understand them. An approved description is trusted from then on.
+Characters that would hide or reorder text are shown as `\u` escapes, here and in held calls. Read the full description and schema before approving. Treat any `FLAGS` (injection phrases, hidden Unicode) as a reason to reject unless you understand them. An approved description is trusted from then on.
 
 ## Approvals
 
