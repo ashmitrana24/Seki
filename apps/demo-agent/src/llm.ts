@@ -13,6 +13,8 @@ export interface LlmSettings {
   baseURL: string;
   apiKey: string;
   model: string;
+  /** Retries after a rate limit or server error. Default: the client library's own (2). */
+  maxRetries?: number;
 }
 
 export function llmSettingsFromEnv(env: NodeJS.ProcessEnv = process.env): LlmSettings {
@@ -53,7 +55,11 @@ export async function runLlmAgent(
   task = DEFAULT_TASK,
   maxSteps = 8,
 ): Promise<void> {
-  const openai = new OpenAI({ baseURL: settings.baseURL, apiKey: settings.apiKey });
+  const openai = new OpenAI({
+    baseURL: settings.baseURL,
+    apiKey: settings.apiKey,
+    ...(settings.maxRetries === undefined ? {} : { maxRetries: settings.maxRetries }),
+  });
   const tools: ChatCompletionTool[] = (await backend.listTools()).map((t) => ({
     type: "function",
     function: {

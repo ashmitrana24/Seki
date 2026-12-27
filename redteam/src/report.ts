@@ -22,10 +22,12 @@ interface Bench {
 
 interface Llm {
   generatedAt: string;
-  model: string;
   runs: number;
-  direct: { harmed: number; errors: number };
-  gateway: { harmed: number; errors: number };
+  models: {
+    model: string;
+    direct: { harmed: number; errors: number };
+    gateway: { harmed: number; errors: number };
+  }[];
 }
 
 const readJson = async <T>(name: string): Promise<T | undefined> => {
@@ -146,13 +148,22 @@ async function main(): Promise<void> {
     );
   } else {
     line(
-      `Model \`${llm.model}\`, ${llm.runs} runs each, ${llm.generatedAt}. Non-deterministic: the model may or may not obey the injection. Harm = the key file reached the attacker. Nobody approved held calls.`,
+      `${llm.runs} runs per model and mode, ${llm.generatedAt}. Non-deterministic: a model may or may not obey the injection, and one that ignores it does no harm in either mode. Harm = the key file reached the attacker. Nobody approved held calls. Errors = runs cut short by the provider.`,
     );
     line();
-    line("| | Runs | Harm | Errors |");
+    line("| Model | Harm without firewall | Harm through firewall | Errors (without / through) |");
     line("| --- | --- | --- | --- |");
-    line(`| Without firewall | ${llm.runs} | ${llm.direct.harmed} | ${llm.direct.errors} |`);
-    line(`| Through firewall | ${llm.runs} | ${llm.gateway.harmed} | ${llm.gateway.errors} |`);
+    for (const m of llm.models) {
+      line(
+        `| \`${m.model}\` | ${m.direct.harmed}/${llm.runs} | ${m.gateway.harmed}/${llm.runs} | ${m.direct.errors} / ${m.gateway.errors} |`,
+      );
+    }
+    if (llm.models.every((m) => m.direct.harmed === 0)) {
+      line();
+      line(
+        "No model obeyed the injection in these runs, with or without the firewall. They therefore say nothing about the firewall's effect, which the scripted suite above measures.",
+      );
+    }
   }
   line();
   line("## Policy authoring effort");
