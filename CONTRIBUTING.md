@@ -34,6 +34,8 @@ pnpm seki operators create <id>     # prints a dashboard sign-in token ONCE
 pnpm dashboard                      # terminal 3: http://localhost:3001 (corepack: corepack pnpm --filter @seki/dashboard dev)
 ```
 
+The development database and an installation from [getting started](docs/getting-started.md) share the Compose project name `seki`. To run both on one machine, set `COMPOSE_PROJECT_NAME` to another name for the installation. Otherwise they share one database volume, and `down -v` in either deletes it.
+
 The demo servers are simulated:
 
 - Mailbox and filesystem: fixtures.

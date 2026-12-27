@@ -2,7 +2,7 @@
 
 Versions follow [semantic versioning](https://semver.org). Before 1.0, a minor version may change the config, the policy format or the database schema; such changes are listed here.
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-27)
 
 First release.
 

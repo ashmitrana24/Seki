@@ -1,5 +1,6 @@
 # Seki policy. Anything not allowed here is denied. The strictest matching rule wins,
-# whatever the order. Reference: README.md, "Writing policies".
+# whatever the order. Reference:
+# https://github.com/ashmitrana24/Seki/blob/main/docs/policies.md
 version: 1
 
 # dry_run logs what would happen and enforces nothing. Change it to `enforce` once the
