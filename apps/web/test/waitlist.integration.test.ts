@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { runner } from "node-pg-migrate";
@@ -136,5 +137,49 @@ describe("POST /api/waitlist", () => {
   it("fails, rather than claiming success, when the database is missing", async () => {
     vi.stubEnv("WAITLIST_DATABASE_URL", "");
     await expect(join("person@example.com")).rejects.toThrow("WAITLIST_DATABASE_URL is not set");
+  });
+});
+
+describe("GET /api/health", () => {
+  it("answers 204 with a working database and 503 without one", async () => {
+    const { GET } = await import("../app/api/health/route");
+    expect((await GET()).status).toBe(204);
+
+    vi.resetModules();
+    vi.stubEnv("WAITLIST_DATABASE_URL", "");
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const fresh = await import("../app/api/health/route");
+    expect((await fresh.GET()).status).toBe(503);
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+  });
+});
+
+describe("the waitlist script", () => {
+  const script = fileURLToPath(new URL("../scripts/waitlist.ts", import.meta.url));
+  const waitlist = (...args: string[]) =>
+    spawnSync(process.execPath, [script, ...args], {
+      encoding: "utf8",
+      env: { ...process.env, WAITLIST_DATABASE_URL: databaseUrl },
+    });
+
+  it("counts, exports and deletes", async () => {
+    await join("person@example.com");
+    await join('=cmd"x@example.com');
+    expect(waitlist("count").stdout).toBe("2\n");
+    const lines = waitlist("export").stdout.trim().split("\n");
+    expect(lines[0]).toBe("email,created_at");
+    expect(lines[1]).toMatch(/^"person@example.com",\d{4}-/);
+    expect(lines[2]).toMatch(/^"'=cmd""x@example.com",/);
+
+    expect(waitlist("delete", " Person@Example.com").stdout).toBe("deleted\n");
+    expect(await stored()).toEqual(['=cmd"x@example.com']);
+    expect(waitlist("delete", "person@example.com").status).toBe(1);
+  });
+
+  it("changes nothing when called wrongly", async () => {
+    await join("person@example.com");
+    for (const args of [[], ["delete"], ["export", "x"], ["drop"]]) expect(waitlist(...args).status).toBe(1);
+    expect(await stored()).toEqual(["person@example.com"]);
   });
 });

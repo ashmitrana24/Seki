@@ -23,8 +23,8 @@ The website's two email forms need somewhere to send an address. The gateway is 
 
 ## Consequences
 
-- The limit is per process: it resets on restart, and each extra instance adds its own allowance.
-- The limit assumes exactly one proxy that sets or appends `X-Forwarded-For`. Exposed directly, a client can forge the header; behind two proxies, visitors share the inner proxy's address.
+- The limit is per process: it resets on restart, and each extra instance adds its own allowance. On a serverless host that is weak on its own, so production adds a rate limit at the host's edge (Vercel's firewall; its counters are per region).
+- The limit assumes exactly one proxy that sets or appends `X-Forwarded-For`. Exposed directly, a client can forge the header; behind two proxies, visitors share the inner proxy's address. Vercel overwrites the header, so a client cannot forge it there.
 - Addresses are not confirmed by email, so the list can contain addresses their owners did not submit. Confirm before mailing them.
 
 ## Interview answer (30 seconds)

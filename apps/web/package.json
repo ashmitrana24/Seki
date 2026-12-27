@@ -8,6 +8,8 @@
     "build": "next build",
     "start": "next start",
     "migrate": "node --env-file-if-exists=.env.local node_modules/node-pg-migrate/bin/node-pg-migrate.js up --migrations-dir migrations --database-url-var WAITLIST_DATABASE_URL",
+    "migrate:deploy": "node --env-file=.env.deploy node_modules/node-pg-migrate/bin/node-pg-migrate.js up --migrations-dir migrations --database-url-var WAITLIST_DATABASE_URL",
+    "waitlist": "node --env-file=.env.deploy scripts/waitlist.ts",
     "typecheck": "tsc --noEmit"
   },
   "engines": {

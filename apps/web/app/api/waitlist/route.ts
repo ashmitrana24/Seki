@@ -1,5 +1,5 @@
 import { isIP } from "node:net";
-import pg from "pg";
+import { database } from "../../../lib/waitlistDb";
 
 /** Enough for an office behind one address, too few to fill the table by hand. */
 const POSTS_PER_WINDOW = 10;
@@ -12,24 +12,6 @@ const EMAIL = /^[^\s@\p{C}]+@[^\s@\p{C}]+\.[^\s@\p{C}]+$/u;
 /** Posts per address in the current window. Cleared with each window, so it stays small. */
 const posts = new Map<string, number>();
 let windowEndsAt = 0;
-
-let pool: pg.Pool | undefined;
-
-function database(): pg.Pool {
-  if (pool) return pool;
-  const connectionString = process.env.WAITLIST_DATABASE_URL;
-  // Without this check pg would quietly try a default local database.
-  if (!connectionString) throw new Error("WAITLIST_DATABASE_URL is not set");
-  pool = new pg.Pool({
-    connectionString,
-    max: 5,
-    connectionTimeoutMillis: 5_000,
-    query_timeout: 5_000,
-  });
-  // An idle connection dropping must not crash the site; the next query reconnects.
-  pool.on("error", () => undefined);
-  return pool;
-}
 
 /**
  * The visitor's address: the last X-Forwarded-For entry, the one added by the nearest proxy.
