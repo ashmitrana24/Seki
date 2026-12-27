@@ -8,6 +8,8 @@ coverage/
 .DS_Store
 # Runtime data written by mock servers (e.g. the simulated email outbox).
 .data/
+# Exported waitlist addresses (apps/web/BACKEND.md).
+waitlist*.csv
 # Frontend build and tool output (apps/web, the Seki site).
 apps/web/.next/
 apps/web/out/

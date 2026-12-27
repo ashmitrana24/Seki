@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 // app/api/waitlist/route.ts, migrations/ and the session storage in lib/engine/scroll.ts.
 export default function Privacy() {
   return (
-    <LegalPage title="Privacy" updated="23 December 2026">
+    <LegalPage title="Privacy" updated="27 December 2026">
       <p>
         This page covers the Seki website. Seki is built by one person, Ashmit, who is responsible for the data
         described here. The short version: if you sign up, the site stores your email address and when you gave it.
@@ -32,8 +32,8 @@ export default function Privacy() {
       <h2>Your IP address</h2>
       <p>
         When you submit a form, the server counts signups per IP address for about an hour, to stop abuse. The count is
-        held in memory and never saved to the database. The company that hosts the site may keep its own access logs,
-        which can include IP addresses.
+        held in memory and never saved to the database. Vercel, which hosts the site, also counts requests per IP
+        address for the same reason, and may keep its own access logs, which can include IP addresses.
       </p>
 
       <h2>Cookies and tracking</h2>
@@ -45,8 +45,9 @@ export default function Privacy() {
 
       <h2>How long it is kept</h2>
       <p>
-        Until you ask for it to be deleted, or until the list is no longer needed. The companies that host the site and
-        its database process the data so that the site can run.
+        Until you ask for it to be deleted, or until the list is no longer needed. The site runs on Vercel, and
+        the list is stored in a database at Neon. Both process the data so that the site can run, and may do so outside
+        your country.
       </p>
 
       <h2>Your choices</h2>

@@ -33,7 +33,31 @@ docker compose exec postgres createdb -U seki seki_waitlist
 corepack pnpm --filter @seki/web migrate
 ```
 
-In production, set `WAITLIST_DATABASE_URL` to a database of its own, run `migrate` against it, and set `NEXT_PUBLIC_API_URL=/api` before the build, because Next inlines it. Run the site behind one proxy that sets `X-Forwarded-For`: the rate limit trusts the header's last entry.
+### Go live (Vercel and Neon)
+
+1. Put the production connection string in `.env.deploy` as `WAITLIST_DATABASE_URL`. Git ignores the file, and Next does not read it, so a local build can never write to the live list. Then create the table:
+
+   ```bash
+   corepack pnpm --filter @seki/web migrate:deploy
+   ```
+
+2. In the Vercel project, set the root directory to `apps/web`, and set these for **Production only**: `WAITLIST_DATABASE_URL`, `NEXT_PUBLIC_API_URL=/api` and `NEXT_PUBLIC_SITE_URL`. The last two are fixed when the site is built, so redeploy after a change. Preview deployments then have no database, and their forms do not work.
+3. In the Vercel firewall, add a rate limit on the path `/api/waitlist`: 10 requests in 10 minutes per IP address. The route's own limit is per server process, and Vercel runs several.
+4. In the GitHub repository, set the Actions variable `SITE_URL`. The `uptime` workflow then checks the site and its database every hour, and GitHub emails you when it fails. GitHub turns scheduled workflows off after 60 days without a commit.
+
+On another host, run the site behind one proxy that sets `X-Forwarded-For`: the rate limit trusts the header's last entry.
+
+### Look after the list
+
+These read `.env.deploy`, so they work on the live list:
+
+```bash
+corepack pnpm --silent --filter @seki/web waitlist count
+corepack pnpm --silent --filter @seki/web waitlist export > waitlist.csv   # also the backup
+corepack pnpm --silent --filter @seki/web waitlist delete person@example.com
+```
+
+Keep exports out of the repository, and delete them when you no longer need them: the privacy page promises that a deleted address is gone.
 
 ## Optional: a real console
 
