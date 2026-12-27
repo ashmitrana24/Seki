@@ -15,6 +15,11 @@ admin:
   port: 8788
   allowedOrigins: ["http://localhost:3001"]
 
+# A Slack message when a call is held (ADR 0024). Set SLACK_WEBHOOK_URL in .env.
+# notifications:
+#   slackWebhookUrl: "${SLACK_WEBHOOK_URL}"
+#   dashboardUrl: http://localhost:3001
+
 registry:
   # Every new tool waits for `pnpm seki tools approve <tool>` before agents can see or call
   # it. Setting this to true auto-approves tools the firewall has never seen (local

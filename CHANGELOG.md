@@ -2,6 +2,11 @@
 
 Versions follow [semantic versioning](https://semver.org). Before 1.0, a minor version may change the config, the policy format or the database schema; such changes are listed here.
 
+## Unreleased
+
+- **Slack alerts:** a message when a call is held, with a link to it in the dashboard. Off unless configured. `seki notify test` checks the setup.
+- **Dashboard:** signing in returns to the page you opened.
+
 ## 0.1.0 (2026-12-27)
 
 First release.

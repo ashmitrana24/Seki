@@ -37,6 +37,8 @@ export interface ProxyContext {
   limits: GatewayConfig["limits"];
   log: Logger;
   metrics: Metrics;
+  /** A call was held for a human. Must return at once. */
+  onHeld: () => void;
   /** Authenticated agent that owns this session. */
   agentId: string;
   /** Firewall session id (the MCP session id for HTTP sessions). */
@@ -261,6 +263,7 @@ async function handleCall(
         ttlSeconds: ctx.approvals.ttlSeconds,
         maxPendingPerSession: ctx.approvals.maxPendingPerSession,
       });
+      ctx.onHeld();
       outcome = await holdForDecision(
         ctx.store.approvals,
         approval,

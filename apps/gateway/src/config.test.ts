@@ -112,3 +112,31 @@ describe("namespaced names", () => {
     },
   );
 });
+
+describe("notifications", () => {
+  const parse = (slackWebhookUrl: string, dashboardUrl = "https://seki.example.com", env = {}) =>
+    parseConfig(
+      { ...base, upstreams: [upstream], notifications: { slackWebhookUrl, dashboardUrl } },
+      "/",
+      env,
+    ).notifications;
+
+  it("reads the webhook address from the environment", () => {
+    const url = "https://hooks.slack.com/services/T/B/x";
+    expect(parse("${HOOK}", undefined, { HOOK: url })?.slackWebhookUrl).toBe(url);
+    expect(() => parse("${HOOK}")).toThrow(/environment variable 'HOOK' is not set/);
+  });
+
+  it("needs https, and never repeats the address in the error", () => {
+    const attempt = () => parse("http://hooks.slack.com/services/secret");
+    expect(attempt).toThrow(/notifications\.slackWebhookUrl: must be an https URL/);
+    expect(attempt).not.toThrow(/secret/);
+    expect(() => parse("not a url")).toThrow(ConfigError);
+  });
+
+  it("needs a dashboard origin without a path", () => {
+    expect(() => parse("https://x.test/a", "https://seki.example.com/path")).toThrow(
+      /dashboardUrl/,
+    );
+  });
+});

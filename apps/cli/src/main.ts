@@ -189,6 +189,26 @@ audit
   .action((opts: { session?: string }) => withStore((s) => auditExport(s, io, opts.session)));
 
 program
+  .command("notify")
+  .description("alerts for held calls")
+  .command("test")
+  .description("send a test message to the Slack webhook in the gateway config")
+  .action(async () => {
+    // Loaded here so that other commands do not pay for loading the gateway.
+    const { loadConfigFile, postToSlack } = await import("@seki/gateway");
+    const { notifications } = await loadConfigFile(
+      process.env["SEKI_CONFIG"] ?? "gateway.config.yaml",
+    );
+    if (notifications === undefined) {
+      throw new CliError("the gateway config has no `notifications` section");
+    }
+    await postToSlack(notifications, {
+      text: `Test message from Seki. Alerts for held calls will arrive here and link to <${notifications.dashboardUrl}/approvals|the dashboard>.`,
+    });
+    io.out("Sent. Check the Slack channel.");
+  });
+
+program
   .command("replay")
   .description("re-decide a recorded session's calls under another policy")
   .requiredOption("--session <id>", "session to replay")

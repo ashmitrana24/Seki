@@ -4,7 +4,7 @@ import { createStore, type Store } from "@seki/store";
 import { createTestDatabase, type TestDatabase } from "@seki/store/testing";
 import { parseConfig, type GatewayConfig } from "./config.js";
 import { startGateway, type Gateway } from "./gateway.js";
-import { createLogger } from "./logger.js";
+import { createLogger, type Logger } from "./logger.js";
 
 export const REPO_ROOT = resolve(import.meta.dirname, "../../..");
 
@@ -34,6 +34,9 @@ export interface TestGatewayOptions {
   limits?: Record<string, unknown>;
   /** `admin` settings; the admin API is off without them. Port 0 picks a free port. */
   admin?: Record<string, unknown>;
+  notifications?: Record<string, unknown>;
+  /** Default: no logs. */
+  log?: Logger;
 }
 
 const ALLOW_ALL = compilePolicy({ version: 1, rules: [{ id: "allow-all", effect: "allow" }] });
@@ -88,6 +91,7 @@ export async function startTestGateway(options: TestGatewayOptions): Promise<Tes
         },
         tools: options.tools ?? {},
         ...(options.admin === undefined ? {} : { admin: { port: 0, ...options.admin } }),
+        ...(options.notifications === undefined ? {} : { notifications: options.notifications }),
         upstreams: [...mockUpstreams(options.outboxPath), ...(options.extraUpstreams ?? [])],
       },
       REPO_ROOT,
@@ -95,7 +99,7 @@ export async function startTestGateway(options: TestGatewayOptions): Promise<Tes
     const gateway = await startGateway(config, {
       store,
       policy: options.policy ?? ALLOW_ALL,
-      log: createLogger({ level: "silent" }),
+      log: options.log ?? createLogger({ level: "silent" }),
       metricsToken: options.metricsToken,
       ...(options.now === undefined ? {} : { now: options.now }),
     });

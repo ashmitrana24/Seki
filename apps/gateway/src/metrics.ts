@@ -58,6 +58,12 @@ export class Metrics {
     registers: [this.registry],
   });
 
+  private readonly alertFailures = new Counter({
+    name: "seki_alert_failures_total",
+    help: "Attempts to alert operators about held calls that failed. Each is retried.",
+    registers: [this.registry],
+  });
+
   constructor(sources: MetricsSources) {
     collectDefaultMetrics({ register: this.registry });
 
@@ -108,6 +114,10 @@ export class Metrics {
 
   upstreamError(upstream: string, kind: "mcp_error" | "failure"): void {
     this.upstreamErrors.inc({ upstream, kind });
+  }
+
+  alertFailure(): void {
+    this.alertFailures.inc();
   }
 
   auditWriteFailure(kind: string): void {

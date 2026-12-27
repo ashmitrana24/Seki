@@ -75,7 +75,7 @@ Every tool call goes through the same steps. Any step that cannot reach a decisi
 5. **Record** the decision in a hash-chained audit log, before anything acts on it.
 6. **Wait for a person** if the policy says so. An approval works once, for that exact call.
 
-Servers can be local (stdio) or remote (streamable HTTP). Operators use a dashboard or the `seki` CLI to approve calls, review tools, cut off an agent, and verify or replay the audit log.
+Servers can be local (stdio) or remote (streamable HTTP). Held calls can alert you in Slack. Operators use a dashboard or the `seki` CLI to approve calls, review tools, cut off an agent, and verify or replay the audit log.
 
 ## Policies
 
@@ -112,7 +112,7 @@ These numbers come from a scripted red-team suite against simulated tools ([full
 - **Seki does not detect prompt injection.** It limits what a compromised agent can do. A policy that allows a harmful action will allow it.
 - **It only controls calls that go through it.** Remove the agent's direct connections to the same tools.
 - **Policies are only as good as their labels.** A mislabelled tool weakens the rules that depend on what the agent has seen. A tool without labels is treated as high risk.
-- **No notifications yet.** Someone has to watch the dashboard or CLI for held calls.
+- **Alerts go to Slack only.** Without Slack, someone has to watch the dashboard or CLI for held calls.
 - **No OAuth login to remote servers.** They are reached with fixed headers, such as an API key.
 - **One gateway per database.** A restart clears what it remembers of each agent's session, rate and spend.
 

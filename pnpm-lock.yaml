@@ -53,6 +53,9 @@ importers:
       '@seki/admin':
         specifier: workspace:*
         version: link:../../packages/admin
+      '@seki/gateway':
+        specifier: workspace:*
+        version: link:../gateway
       '@seki/policy':
         specifier: workspace:*
         version: link:../../packages/policy

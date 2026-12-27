@@ -46,6 +46,8 @@ const RESERVED_HEADERS = new Set([
 
 const LOOPBACK_HOST = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/;
 
+const ORIGIN = z.string().regex(/^https?:\/\/[^/\s]+$/, "must be an origin: scheme://host[:port]");
+
 /** A remote MCP server over streamable HTTP (ADR 0022). */
 const httpUpstreamSchema = z
   .object({
@@ -196,15 +198,22 @@ const configSchema = z
         port: z.number().int().min(0).max(65535).default(8788),
         /** Origins of the dashboard, e.g. http://localhost:3001. Mutating requests from any
          * other origin are refused. */
-        allowedOrigins: z
-          .array(
-            z.string().regex(/^https?:\/\/[^/\s]+$/, "must be an origin: scheme://host[:port]"),
-          )
-          .min(1),
+        allowedOrigins: z.array(ORIGIN).min(1),
         /** Host headers accepted. Empty means localhost names on the bound port. */
         allowedHosts: z.array(z.string()).default([]),
         /** Mark the session cookie Secure. Set it when the dashboard is served over HTTPS. */
         secureCookie: z.boolean().default(false),
+      })
+      .strict()
+      .optional(),
+    /** Alerts for calls held for a human (ADR 0024). Off unless configured. */
+    notifications: z
+      .object({
+        /** A Slack incoming webhook. The URL is a credential: write `${NAME}` here and set
+         * the variable in the gateway's environment. */
+        slackWebhookUrl: z.string().min(1),
+        /** Where operators open the dashboard. Alerts link to it. */
+        dashboardUrl: ORIGIN,
       })
       .strict()
       .optional(),
@@ -226,18 +235,32 @@ export class ConfigError extends Error {
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-/** Replace `${NAME}` in header values. Errors name the header and variable, never the value. */
+/** Replace `${NAME}` from the environment. Errors name the place and variable, never the value. */
+function fillFromEnv(template: string, where: string, env: Env): string {
+  return template.replace(/\$\{([^}]*)\}/g, (_match, name: string) => {
+    const found = env[name];
+    if (found === undefined || found === "") {
+      throw new ConfigError(`${where}: environment variable '${name}' is not set`);
+    }
+    return found;
+  });
+}
+
+function resolveWebhook(template: string, env: Env): string {
+  const where = "notifications.slackWebhookUrl";
+  const value = fillFromEnv(template, where, env).trim();
+  const url = URL.canParse(value) ? new URL(value) : undefined;
+  const secure =
+    url?.protocol === "https:" || (url?.protocol === "http:" && LOOPBACK_HOST.test(url.hostname));
+  if (!secure) throw new ConfigError(`${where}: must be an https URL`);
+  return value;
+}
+
 function resolveHeaders(u: HttpUpstreamConfig, env: Env): Record<string, string> {
   return Object.fromEntries(
     Object.entries(u.headers).map(([header, template]) => {
       const where = `upstream '${u.name}', header '${header}'`;
-      const value = template.replace(/\$\{([^}]*)\}/g, (_match, name: string) => {
-        const found = env[name];
-        if (found === undefined || found === "") {
-          throw new ConfigError(`${where}: environment variable '${name}' is not set`);
-        }
-        return found;
-      });
+      const value = fillFromEnv(template, where, env);
       // Checked here because fetch would put the whole value in its error message.
       if (!/^[\t\x20-\x7e]*$/.test(value)) {
         throw new ConfigError(`${where}: the value contains characters not allowed in a header`);
@@ -259,6 +282,10 @@ export function parseConfig(raw: unknown, baseDir: string, env: Env = process.en
   }
   const config = result.data;
   config.policy = resolve(baseDir, config.policy);
+  if (config.notifications !== undefined) {
+    const { slackWebhookUrl } = config.notifications;
+    config.notifications.slackWebhookUrl = resolveWebhook(slackWebhookUrl, env);
+  }
   for (const u of config.upstreams) {
     if (u.transport === "http") {
       u.headers = resolveHeaders(u, env);

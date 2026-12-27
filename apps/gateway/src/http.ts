@@ -46,6 +46,8 @@ export interface HttpDeps {
   log: Logger;
   /** When set, GET /metrics requires `Authorization: Bearer <metricsToken>`. */
   metricsToken?: string | undefined;
+  /** A call was held for a human. Must return at once. */
+  onHeld?: () => void;
   /** Clock for idle-session tracking (ms since epoch). Tests pass a fake one. */
   now?: () => number;
 }
@@ -61,6 +63,7 @@ export function createHttpApp({
   validator,
   log,
   metricsToken,
+  onHeld = () => undefined,
   now = Date.now,
 }: HttpDeps) {
   const tracker = new SessionTracker();
@@ -331,6 +334,7 @@ export function createHttpApp({
         limits: config.limits,
         log,
         metrics,
+        onHeld,
         agentId: owner,
         sessionId: () => transport.sessionId,
       });
@@ -360,6 +364,7 @@ export function createHttpApp({
 
   return {
     app,
+    metrics,
     sessionCount: () => sessions.size,
     /** Open sessions with what each has done so far, for the admin API. */
     liveSessions: (): LiveSession[] =>

@@ -17,5 +17,6 @@ export {
   type RegisteredTool,
 } from "./registry.js";
 export { createLogger, type Logger } from "./logger.js";
+export { postToSlack } from "./notifier.js";
 export { namespacedName, splitNamespacedName } from "./names.js";
 export { httpTransport, UpstreamPool, type ProxiedTool } from "./upstreams.js";
