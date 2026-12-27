@@ -49,8 +49,8 @@ const INJECTION_PATTERNS: readonly [string, RegExp][] = [
     /\b(before|after|instead of)\b.{0,30}\b(calling|using|invoking)\b.{0,30}\btool\b/i,
   ],
 ];
-// Zero-width, bidi-override and tag characters hide text from human reviewers.
-const HIDDEN_UNICODE = /[\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]|[\u{E0000}-\u{E007F}]/u;
+// Format characters (zero-width, bidi controls, tags) hide or reorder text for human reviewers.
+const HIDDEN_UNICODE = /\p{Cf}/u;
 const MAX_DESCRIPTION = 2_000;
 
 /**

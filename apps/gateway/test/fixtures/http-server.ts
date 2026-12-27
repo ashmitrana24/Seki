@@ -14,6 +14,8 @@ export class HttpFixture {
   failCallsWith: number | undefined;
   /** Redirect every request here. */
   redirectTo: string | undefined;
+  /** Answer every tools/list with a cursor to one more page. */
+  endlessTools = false;
   /** Number of `tools/call` requests received, answered or not. */
   calls = 0;
   /** Sessions the client ended with DELETE. */
@@ -101,6 +103,7 @@ export class HttpFixture {
         { name: "echo", description: this.description, inputSchema: { type: "object" } },
         { name: "hang", description: "Never answers.", inputSchema: { type: "object" } },
       ],
+      ...(this.endlessTools ? { nextCursor: "more" } : {}),
     }));
     server.setRequestHandler(CallToolRequestSchema, (request) => {
       if (request.params.name === "hang") {

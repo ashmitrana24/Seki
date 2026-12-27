@@ -26,3 +26,4 @@ Each significant decision gets a short record: context, decision, alternatives, 
 | [0020](0020-admin-api-live-events.md)            | Admin API in the gateway process; live audit feed via NOTIFY wake-ups, cursor reads and SSE |
 | [0021](0021-waitlist.md)                         | Waitlist signups in the site, with their own database and an in-memory rate limit           |
 | [0022](0022-http-upstreams.md)                   | Remote upstreams over streamable HTTP: credentials, outages, no redirects                   |
+| [0023](0023-launch-security-review.md)           | Security review before the first release: approver deception, endless tool lists            |

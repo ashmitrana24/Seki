@@ -200,6 +200,16 @@ describe("http upstream connection", () => {
     }
   });
 
+  it("gives up on a tool list that never ends", async () => {
+    remote.endlessTools = true;
+    const pool = poolFor(remote.url);
+    try {
+      await expect(pool.start()).rejects.toThrow(/tool list/);
+    } finally {
+      await pool.close();
+    }
+  });
+
   it("does not start with a rejected credential", async () => {
     const strict = new HttpFixture("something-else");
     await strict.start();

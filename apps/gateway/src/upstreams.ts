@@ -29,6 +29,9 @@ export interface ProxiedTool {
 /** MCP tool names allowed through. Anything else is skipped with a warning. */
 const TOOL_NAME = /^[A-Za-z0-9_.-]{1,64}$/;
 
+/** Most pages of tools read from one upstream, so a list that never ends cannot run forever. */
+const MAX_TOOL_PAGES = 100;
+
 /** Reconnect backoff: 0.5 s doubling to 30 s, each delay jittered down by up to half. */
 const RETRY_BASE_MS = 500;
 const RETRY_MAX_MS = 30_000;
@@ -278,7 +281,11 @@ class Upstream {
   async refreshTools(): Promise<void> {
     const tools: Tool[] = [];
     let cursor: string | undefined;
+    let pages = 0;
     do {
+      if (++pages > MAX_TOOL_PAGES) {
+        throw new Error(`the tool list has more than ${MAX_TOOL_PAGES} pages`);
+      }
       const page = await this.scrubbed(
         this.connected().listTools(cursor === undefined ? {} : { cursor }),
       );

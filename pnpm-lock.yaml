@@ -68,6 +68,9 @@ importers:
 
   apps/dashboard:
     dependencies:
+      '@seki/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       '@tailwindcss/postcss':
         specifier: 4.3.5
         version: 4.3.5

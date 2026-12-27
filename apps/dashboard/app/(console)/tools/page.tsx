@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { AlertTriangle, Check, Undo2, Wrench, X } from "lucide-react";
 import { toast } from "sonner";
+import { printableJson } from "@seki/shared/printable";
 import { ConfirmAction } from "@/components/confirm-action";
 import { EmptyNote } from "@/components/empty-note";
 import { JsonBlock } from "@/components/json-block";
@@ -17,10 +18,8 @@ import { useThrottledVersion } from "@/lib/events";
 import { ago, shortHash } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-const pretty = (v: unknown) => JSON.stringify(v, null, 2);
-
 function Diff({ before, after }: { before: unknown; after: unknown }) {
-  const lines = diffLines(pretty(before), pretty(after));
+  const lines = diffLines(printableJson(before), printableJson(after));
   return (
     <pre className="overflow-x-auto rounded-lg border bg-muted/40 py-3 font-mono text-[12.5px] leading-relaxed">
       {lines.map((l, i) => (

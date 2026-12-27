@@ -14,6 +14,23 @@ const nextConfig: NextConfig = {
     output: "standalone",
     outputFileTracingRoot: repoRoot,
   }),
+  // No page may frame the console: a click on "Approve once" must never be tricked out of
+  // someone who thinks they are clicking something else.
+  headers: () =>
+    Promise.resolve([
+      {
+        source: "/:path*",
+        headers: [
+          {
+            key: "Content-Security-Policy",
+            value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'",
+          },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      },
+    ]),
   reactStrictMode: true,
   devIndicators: false,
   // Compression would buffer the live event stream.

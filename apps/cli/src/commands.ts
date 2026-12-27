@@ -8,6 +8,7 @@ import {
   revokeTool,
 } from "@seki/admin";
 import { evaluate, type CompiledPolicy, type EvalInput } from "@seki/policy";
+import { printableJson } from "@seki/shared";
 import type { ApprovalStatus, Store, ToolDefinitionRecord, ToolStatus } from "@seki/store";
 
 /** Output sink, injectable so commands are testable without capturing stdout. */
@@ -202,7 +203,7 @@ function printDefinition(io: Io, r: ToolDefinitionRecord) {
     io.out(`   decided ${r.decidedAt.toISOString()} by ${r.decidedBy ?? "?"}`);
   }
   if (r.flags.length > 0) io.out(`   FLAGS: ${r.flags.join(", ")}  <- review the text carefully`);
-  for (const line of JSON.stringify(r.definition, null, 2).split("\n")) io.out(`   ${line}`);
+  for (const line of printableJson(r.definition).split("\n")) io.out(`   ${line}`);
   io.out("");
 }
 
@@ -265,9 +266,9 @@ export async function approvalsShow(store: Store, io: Io, idOrPrefix: string) {
     );
   }
   io.out("  arguments (exactly as the agent sent them):");
-  for (const line of JSON.stringify(a.args, null, 2).split("\n")) io.out(`    ${line}`);
+  for (const line of printableJson(a.args).split("\n")) io.out(`    ${line}`);
   io.out("  session so far:");
-  for (const line of JSON.stringify(a.sessionSummary, null, 2).split("\n")) io.out(`    ${line}`);
+  for (const line of printableJson(a.sessionSummary).split("\n")) io.out(`    ${line}`);
 }
 
 export async function approvalsDecide(
