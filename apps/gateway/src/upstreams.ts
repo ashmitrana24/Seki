@@ -1,12 +1,15 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import {
   CallToolResultSchema,
+  ErrorCode,
+  McpError,
   type CallToolResult,
   type Tool,
 } from "@modelcontextprotocol/sdk/types.js";
 import { maskSecrets } from "@seki/shared";
-import type { UpstreamConfig } from "./config.js";
+import type { HttpUpstreamConfig, StdioUpstreamConfig, UpstreamConfig } from "./config.js";
 import type { Logger } from "./logger.js";
 import { namespacedName } from "./names.js";
 
@@ -60,6 +63,46 @@ export function stderrLines(emit: (line: string) => void) {
   };
 }
 
+/** Longest wait for a ping reply before a remote upstream counts as down. */
+const PING_TIMEOUT_MS = 5_000;
+/** Longest wait, on shutdown, for a remote upstream to end our session. */
+const TERMINATE_TIMEOUT_MS = 2_000;
+
+/**
+ * Transport to a remote upstream. Two changes to plain fetch:
+ * - No redirect is followed, so the configured headers only ever reach the configured URL.
+ * - The body of an error response is dropped. The SDK would copy all of it into the error
+ *   message, and from there it would reach the log.
+ */
+export function httpTransport(config: HttpUpstreamConfig): StreamableHTTPClientTransport {
+  return new StreamableHTTPClientTransport(new URL(config.url), {
+    requestInit: { headers: config.headers },
+    fetch: async (url, init) => {
+      const response = await fetch(url, { ...init, redirect: "error" });
+      if (response.ok) return response;
+      await response.body?.cancel();
+      return new Response(null, { status: response.status, headers: response.headers });
+    },
+  });
+}
+
+/** Errors from a remote upstream, safe to log: header values are cut out of the message. The
+ * original is not kept as `cause`, because the logger would print it. */
+export function scrubError(err: unknown, headers: Readonly<Record<string, string>>): Error {
+  const { message, cause } = err instanceof Error ? err : new Error(String(err));
+  let text = cause instanceof Error ? `${message}: ${cause.message}` : message;
+  const status = (err as { code?: unknown } | null)?.code;
+  if (typeof status === "number") text = `${text} (HTTP ${status})`;
+  // Word by word, so the token in "Bearer <token>" is caught on its own too. Longest first,
+  // so a word contained in another cannot leave part of it behind.
+  const secrets = Object.values(headers)
+    .flatMap((v) => v.split(/\s+/))
+    .filter((word) => word.length >= 8)
+    .sort((a, b) => b.length - a.length);
+  for (const secret of secrets) text = text.replaceAll(secret, "[REDACTED:header]");
+  return new Error(maskSecrets(text).value);
+}
+
 /** Runs after a reconnected upstream has listed its tools and before it serves calls. Gets
  * that upstream's tools, which `UpstreamPool.listTools` does not include until it is up. */
 export type ReconnectHook = (tools: ProxiedTool[]) => Promise<void>;
@@ -71,6 +114,9 @@ class Upstream {
   private closed = false;
   private failures = 0;
   private retryTimer: NodeJS.Timeout | undefined;
+  private healthTimer: NodeJS.Timeout | undefined;
+  private checking = false;
+  private http: StreamableHTTPClientTransport | undefined;
 
   constructor(
     readonly config: UpstreamConfig,
@@ -82,21 +128,48 @@ class Upstream {
   async connect(): Promise<void> {
     await this.open();
     this.status = "up";
+    if (this.config.transport === "http") {
+      this.healthTimer = setInterval(
+        () => void this.checkHealth(),
+        this.config.healthCheckSeconds * 1000,
+      );
+      this.healthTimer.unref();
+    }
     this.log.info(
       { upstream: this.config.name, tools: this.tools.map((t) => t.name) },
       "upstream connected",
     );
   }
 
-  /** Start a fresh client and child process and read its tools. Leaves `status` alone. */
+  /** Start a fresh client (and child process, for stdio) and read its tools. Leaves
+   * `status` alone. */
   private async open(): Promise<void> {
     const client = new Client({ name: "seki-gateway", version: "0.1.0" });
     this.client = client;
+    client.onclose = () => {
+      this.lost(client);
+    };
+    if (this.config.transport === "http") {
+      // Nothing closes when a remote server goes away: failed requests and broken streams
+      // are only reported here. Without the check, a call cut off mid-stream would hang
+      // until it timed out.
+      client.onerror = () => {
+        if (client === this.client) void this.checkHealth();
+      };
+      this.http = httpTransport(this.config);
+      await this.scrubbed(client.connect(this.http));
+    } else {
+      await client.connect(this.stdioTransport(this.config));
+    }
+    await this.refreshTools();
+  }
+
+  private stdioTransport(config: StdioUpstreamConfig): StdioClientTransport {
     const transport = new StdioClientTransport({
-      command: this.config.command,
-      args: this.config.args,
-      env: this.config.env,
-      ...(this.config.cwd === undefined ? {} : { cwd: this.config.cwd }),
+      command: config.command,
+      args: config.args,
+      env: config.env,
+      ...(config.cwd === undefined ? {} : { cwd: config.cwd }),
       stderr: "pipe",
     });
     // Upstreams are third-party code and may print credentials; mask them before logging.
@@ -109,11 +182,41 @@ class Upstream {
     transport.stderr?.on("end", () => {
       stderr.end();
     });
-    client.onclose = () => {
-      this.lost(client);
-    };
-    await client.connect(transport);
-    await this.refreshTools();
+    return transport;
+  }
+
+  /** Make a remote upstream's errors safe to log. Protocol errors are answers: unchanged. */
+  private async scrubbed<T>(request: Promise<T>): Promise<T> {
+    try {
+      return await request;
+    } catch (err) {
+      if (this.config.transport !== "http" || err instanceof McpError) throw err;
+      throw scrubError(err, this.config.headers);
+    }
+  }
+
+  /**
+   * Ping a remote upstream and drop the connection if it does not answer. One failed request
+   * is not enough to drop it: an agent can provoke a 4xx or 5xx with its arguments, and
+   * reconnecting would cut off every other agent's calls in flight.
+   */
+  private async checkHealth(): Promise<void> {
+    if (this.status !== "up" || this.checking || this.closed) return;
+    this.checking = true;
+    const client = this.connected();
+    try {
+      await this.scrubbed(client.ping({ timeout: PING_TIMEOUT_MS }));
+    } catch (err) {
+      // Any answer from the server, even "method not found", shows that it is there.
+      if (err instanceof McpError && !LOCAL_ERRORS.has(err.code)) return;
+      // close() may have run during the ping.
+      // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+      if (client !== this.client || this.closed) return;
+      this.log.error({ upstream: this.config.name, err }, "upstream health check failed");
+      await this.fail();
+    } finally {
+      this.checking = false;
+    }
   }
 
   /** The connection closed (crash, broken pipe, or `fail`). Stop serving and retry. */
@@ -176,7 +279,9 @@ class Upstream {
     const tools: Tool[] = [];
     let cursor: string | undefined;
     do {
-      const page = await this.connected().listTools(cursor === undefined ? {} : { cursor });
+      const page = await this.scrubbed(
+        this.connected().listTools(cursor === undefined ? {} : { cursor }),
+      );
       tools.push(...page.tools);
       cursor = page.nextCursor;
     } while (cursor !== undefined);
@@ -209,25 +314,43 @@ class Upstream {
   /**
    * Forward a call verbatim. Uses the raw request instead of `client.callTool` so the
    * gateway does not add client-side output validation: the agent should see exactly what
-   * the upstream returned. Upstream `McpError`s propagate unchanged.
+   * the upstream returned. Upstream `McpError`s propagate unchanged. A failed call is never
+   * repeated here: it may have run.
    */
   async call(tool: string, args: Record<string, unknown> | undefined): Promise<CallToolResult> {
-    return this.connected().request(
-      {
-        method: "tools/call",
-        params: { name: tool, ...(args === undefined ? {} : { arguments: args }) },
-      },
-      CallToolResultSchema,
+    return this.scrubbed(
+      this.connected().request(
+        {
+          method: "tools/call",
+          params: { name: tool, ...(args === undefined ? {} : { arguments: args }) },
+        },
+        CallToolResultSchema,
+      ),
     );
   }
 
   async close(): Promise<void> {
     this.closed = true;
-    this.status = "down";
     clearTimeout(this.retryTimer);
+    clearInterval(this.healthTimer);
+    if (this.status === "up" && this.http !== undefined) {
+      // Best effort: tell the remote server that our session is over.
+      await Promise.race([
+        this.http.terminateSession().catch(() => undefined),
+        new Promise((resolve) => setTimeout(resolve, TERMINATE_TIMEOUT_MS).unref()),
+      ]);
+    }
+    this.status = "down";
     await this.client?.close();
   }
 }
+
+/** Errors the SDK raises on our side of the connection (the upstream died or went silent),
+ * not answers from the upstream. */
+export const LOCAL_ERRORS: ReadonlySet<number> = new Set([
+  ErrorCode.ConnectionClosed,
+  ErrorCode.RequestTimeout,
+]);
 
 /** Owns one MCP client per configured upstream and the merged, namespaced tool list. */
 export class UpstreamPool {

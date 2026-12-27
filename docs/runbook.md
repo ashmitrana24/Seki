@@ -48,8 +48,24 @@ The `callId` in a log line is the `callId` in the audit log and in the denial an
 
 - **Symptoms:** `seki_upstream_up{upstream="…"}` is 0; `/readyz` returns 503; agents get `Upstream for tool … is unavailable`.
 - **Behaviour:** the gateway retries with backoff from 0.5 s up to 30 s. When the upstream returns, its tools are re-listed and re-synced before it serves calls. A tool whose definition changed meanwhile is held back as pending.
-- **Recover:** fix the upstream (its stderr appears in the gateway log, masked). Then check `pnpm seki tools list --status pending` for anything that changed.
+- **Recover:** fix the upstream (for stdio, its stderr appears in the gateway log, masked; for HTTP, look for `upstream health check failed` and `upstream reconnect failed`). `HTTP 401` or `403` there means the credential was refused: correct the environment variable and restart the gateway. Then check `pnpm seki tools list --status pending` for anything that changed.
 - **At startup**, an upstream that cannot start stops the gateway. Fix it and start again.
+
+### Remote upstreams
+
+```yaml
+upstreams:
+  - name: crm
+    transport: http
+    url: https://mcp.example.com/mcp
+    headers:
+      Authorization: "Bearer ${CRM_TOKEN}" # from the gateway's environment
+    healthCheckSeconds: 30 # optional, this is the default
+```
+
+- The gateway does not start if a variable is missing, or if the URL is plain `http://` to a host that is not loopback. `allowInsecureHttp: true` lifts the second rule: use it only on a private network you trust.
+- Redirects are refused. Configure the final URL.
+- To rotate a credential, change the variable and restart the gateway.
 
 ### Gateway restart
 

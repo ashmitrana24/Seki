@@ -12,7 +12,7 @@ MCP supports stdio and streamable HTTP. The firewall must authenticate each agen
 - **Agent → firewall:** streamable HTTP. Each agent sends `Authorization: Bearer <token>`. Tokens are stored as SHA-256 hashes. The MCP session ID is bound to the authenticated agent.
 - **Firewall → upstream:** stdio. The firewall spawns each configured upstream MCP server as a child process.
 
-Later additions: a stdio-in adapter (so desktop MCP clients can use the firewall) and HTTP upstreams.
+Later additions: a stdio-in adapter (so desktop MCP clients can use the firewall) and HTTP upstreams (done: [ADR 0022](0022-http-upstreams.md)).
 
 ## Alternatives considered
 

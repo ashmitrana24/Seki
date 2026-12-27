@@ -38,7 +38,7 @@
 </p>
 
 > [!NOTE]
-> **Status: feature complete (Phases 0–10).** Everything below is implemented, hardened after a security review, covered by 481 tests and evaluated by a red-team suite that runs in CI. Every upstream in this repository is simulated: nothing is read from or sent to the real world.
+> **Status: feature complete.** Everything below is implemented, hardened after a security review, covered by 507 tests and evaluated by a red-team suite that runs in CI. Every upstream in this repository is simulated: nothing is read from or sent to the real world.
 
 ## Why
 
@@ -68,7 +68,7 @@ The pipeline runs for every `tools/call`. Any step that cannot reach a decision 
 | **Audit**         | The decision, with the exact policy input, is appended to a hash chain **before** anything acts on it. If the write fails, the call is denied with `audit_unavailable`.                                          |
 | **Approve**       | For `require_approval`, the call is held and resumes the moment a human approves it, or the agent retries later. An approval works once, for that exact call only.                                               |
 
-The call is then forwarded over stdio, the result is redacted if the policy says so, and the outcome is recorded. A blocked call comes back as a normal tool result with `isError: true`, a readable reason and a machine-readable code in `_meta["seki/decision"]`, so the model can explain what happened instead of the client crashing.
+The call is then forwarded to the upstream (over stdio or streamable HTTP), the result is redacted if the policy says so, and the outcome is recorded. A blocked call comes back as a normal tool result with `isError: true`, a readable reason and a machine-readable code in `_meta["seki/decision"]`, so the model can explain what happened instead of the client crashing.
 
 The full request path, state and trust boundaries are in [docs/architecture.md](docs/architecture.md).
 
@@ -245,7 +245,7 @@ pnpm seki audit export [--session <id>]              # JSON Lines, verifiable of
 pnpm seki replay --session <id> --policy <file>      # what would this policy have decided?
 ```
 
-The gateway reads [gateway.config.yaml](gateway.config.yaml): upstream servers, capability labels and spend arguments per tool, approval hold and expiry times, limits, and the policy file. It serves `/healthz`, `/readyz` (503 when the database or an upstream is down) and Prometheus `/metrics`. Alerts, incident steps and tuning are in the [runbook](docs/runbook.md).
+The gateway reads [gateway.config.yaml](gateway.config.yaml): upstream servers (local processes, or [remote servers over HTTP](docs/runbook.md#remote-upstreams)), capability labels and spend arguments per tool, approval hold and expiry times, limits, and the policy file. It serves `/healthz`, `/readyz` (503 when the database or an upstream is down) and Prometheus `/metrics`. Alerts, incident steps and tuning are in the [runbook](docs/runbook.md).
 
 ## Documentation
 
@@ -279,7 +279,7 @@ scripts/          esbuild bundling for the Docker image
 brand/            Seki brand kit: logo, icons, colours, type, motion (see brand/BRAND.md)
 ```
 
-**Built with** TypeScript on Node.js and the official MCP SDK; Fastify for streamable HTTP towards agents and stdio towards upstreams; Postgres only, with hot session state in process; Vitest and testcontainers for integration tests against a real Postgres.
+**Built with** TypeScript on Node.js and the official MCP SDK; Fastify for streamable HTTP towards agents, stdio or streamable HTTP towards upstreams; Postgres only, with hot session state in process; Vitest and testcontainers for integration tests against a real Postgres.
 
 ## Design principles
 
@@ -300,6 +300,7 @@ These are deliberate, documented trade-offs, not oversights.
 - **Deleting the newest audit rows cannot be detected from the chain alone.** Keep the head hash printed by `seki audit verify` outside the database.
 - **SQL checks rely on a parser.** A parser differential could let a crafted query through. Use a read-only database credential upstream as well.
 - **Redaction is output-side and best effort.** A query that renames and rewrites a column evades both pattern and field masking, so restrict what queries may touch.
+- **No OAuth towards upstreams.** Remote MCP servers are reached with fixed headers, such as an API key. Servers that only offer an OAuth login are not supported yet.
 - **Single instance.** Session state lives in the gateway process and audit appends are serialised. A restart clears agent-wide taint, spend and call counters.
 
 ## Roadmap
@@ -310,6 +311,7 @@ These are deliberate, documented trade-offs, not oversights.
 | 8     | Red-team suite: 46 attacks across 8 threat categories, 24 benign workflows, latency benchmark              | Done   |
 | 9     | Hardening: metrics, upstream reconnect, chaos tests, security review, one-command Docker demo, docs        | Done   |
 | 10    | Operator dashboard: live decision feed, approvals, per-session trifecta view, kill switch, audit integrity | Done   |
+| 11    | Remote upstreams over streamable HTTP                                                                      | Done   |
 
 ## Contributing
 
