@@ -1,7 +1,10 @@
 /* All the words on the site live here. Change text without touching components. */
 
+export const REPO = "https://github.com/ashmitrana24/Seki";
+export const GUIDE = `${REPO}/blob/main/docs/getting-started.md`;
+
 export const TICKER =
-  "Early access is opening: put a checkpoint between your agents and your tools";
+  "Seki is open source: put a checkpoint between your agents and your tools";
 
 export const FEATURES: { title: string; body: string }[] = [
   {
@@ -10,7 +13,7 @@ export const FEATURES: { title: string; body: string }[] = [
   },
   {
     title: "Reads the call, not just the name",
-    body: "A refund of $5 and a refund of $5,000 use the same tool. Seki looks at the arguments, so the size, the target and the timing all count.",
+    body: "A refund of $5 and a refund of $5,000 use the same tool. Seki looks at the arguments, so the size and the target count. So does what the agent did before.",
   },
   {
     title: "Safe calls keep moving",
@@ -26,7 +29,7 @@ export const FEATURES: { title: string; body: string }[] = [
   },
   {
     title: "Rules you can read",
-    body: "Policies are plain text in a file. Review them, version them and change them the way you change code.",
+    body: "Policies are plain text in a file, and anything they do not allow is denied. Review them, version them and change them the way you change code.",
   },
   {
     title: "No answer means no",
@@ -106,7 +109,7 @@ export interface AgentCall {
   /** "passed" means the policy allowed it, so it was never held */
   outcome: Outcome;
   answeredIn?: string;
-  /** Should agree with POLICY in lib/policy.ts */
+  /** Should agree with policy.yaml in content/workspace.ts */
   reason: string;
   look: CardLook;
 }
@@ -114,7 +117,7 @@ export const AGENT_CALLS: AgentCall[] = [
   {
     agent: "Billing agent",
     action: "Refunding 214 orders that look like duplicates.",
-    tool: "payments.refund",
+    tool: "payments__refund",
     touches: "$18,400",
     outcome: "denied",
     answeredIn: "46s",
@@ -124,7 +127,7 @@ export const AGENT_CALLS: AgentCall[] = [
   {
     agent: "Ops agent",
     action: "Traffic has doubled. Adding two servers for the next hour.",
-    tool: "cloud.scale",
+    tool: "cloud__scale",
     touches: "2 servers",
     outcome: "passed",
     reason: "Within 5 servers",
@@ -133,7 +136,7 @@ export const AGENT_CALLS: AgentCall[] = [
   {
     agent: "Security agent",
     action: "Replacing an API key that is 400 days old.",
-    tool: "keys.rotate",
+    tool: "keys__rotate",
     touches: "1 key",
     outcome: "approved",
     answeredIn: "9s",
@@ -143,7 +146,7 @@ export const AGENT_CALLS: AgentCall[] = [
   {
     agent: "Support agent",
     action: "Sending the launch email to everyone on the list.",
-    tool: "email.send",
+    tool: "email__send",
     touches: "4,120 people",
     outcome: "approved",
     answeredIn: "2m 04s",
@@ -153,7 +156,7 @@ export const AGENT_CALLS: AgentCall[] = [
   {
     agent: "Deploy agent",
     action: "All tests pass. Pushing to main on a Friday evening.",
-    tool: "git.push",
+    tool: "git__push",
     touches: "main",
     outcome: "denied",
     answeredIn: "4s",
@@ -163,7 +166,7 @@ export const AGENT_CALLS: AgentCall[] = [
   {
     agent: "Files agent",
     action: "Sharing a contract with a partner through a public link.",
-    tool: "files.share",
+    tool: "files__share",
     touches: "contract.pdf",
     outcome: "denied",
     answeredIn: "18s",
@@ -173,7 +176,7 @@ export const AGENT_CALLS: AgentCall[] = [
   {
     agent: "Finance agent",
     action: "Renewing the design tool for twelve people.",
-    tool: "payments.create",
+    tool: "payments__create",
     touches: "$1,440",
     outcome: "approved",
     answeredIn: "52s",
@@ -183,24 +186,31 @@ export const AGENT_CALLS: AgentCall[] = [
   {
     agent: "Database agent",
     action: "Deleting orders_old. It looks unused.",
-    tool: "db.query",
+    tool: "db__query",
     touches: "orders_old",
     outcome: "denied",
     answeredIn: "31s",
-    reason: "Cannot be undone",
+    reason: "Not a plain read",
     look: "terminal",
   },
 ];
 
-/** Placeholder prices: set yours before launch */
-export const PLANS = [
+/** `price: null` means not decided yet. Every feature is in the open source version, so do
+ * not list one under TEAM as if it had to be paid for. */
+export const PLANS: {
+  name: string;
+  price: number | null;
+  label: string;
+  footnote: string;
+  includes: string[];
+}[] = [
   {
     name: "SOLO",
     price: 0,
-    label: "Per month, one person",
-    footnote: "For one developer running agents on their own tools.",
+    label: "Open source, run it yourself",
+    footnote: "Every feature is in the open source version, for one person or a whole team.",
     includes: [
-      "Every MCP server you use",
+      "MCP servers over stdio or HTTP",
       "Hold and approve",
       "Policies in a plain file",
       "A log of every decision",
@@ -208,19 +218,14 @@ export const PLANS = [
   },
   {
     name: "TEAM",
-    price: 49,
-    label: "Per month, whole team",
-    footnote: "For teams whose agents touch shared systems.",
-    includes: [
-      "Everything in solo",
-      "Approvals shared by the team",
-      "A name on every decision",
-      "Direct line to the maker",
-    ],
+    price: null,
+    label: "Early access, price to come",
+    footnote: "For teams whose agents touch shared systems. What it adds is still being decided.",
+    includes: ["Everything in solo", "Direct line to the maker", "A say in what comes next"],
   },
 ];
 
-export const FAQ: { q: string; a: string }[] = [
+export const FAQ: { q: string; a: string; link?: { text: string; href: string } }[] = [
   {
     q: "What is Seki?",
     a: "A firewall for agent actions. It sits between AI agents and the MCP servers they use, checks each call, and holds the suspicious ones until a person approves.",
@@ -231,11 +236,11 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Will it slow my agents down?",
-    a: "Only where you want it to. Calls your policy allows go straight through. Calls it holds wait for you, which is the point.",
+    a: "A call your policy allows takes about 7 milliseconds longer in our benchmark. Calls it holds wait for you, which is the point.",
   },
   {
     q: "How does it decide what is suspicious?",
-    a: "By your policy. Rules can look at which tool is called and what is passed to it, such as an amount, a recipient or a path.",
+    a: "By your policy. Rules can look at which tool is called and what is passed to it, such as an amount, a recipient or a path. They can also look at what the agent did before, for example whether it has read private data.",
   },
   {
     q: "What happens when I say no?",
@@ -243,14 +248,15 @@ export const FAQ: { q: string; a: string }[] = [
   },
   {
     q: "What if nobody answers?",
-    a: "The hold expires and the action is denied. You choose how long it waits.",
+    a: "The request expires and the action is denied. You choose how long it stays open. Seki does not send notifications yet, so keep the dashboard open.",
   },
   {
     q: "Do I have to change my agent?",
-    a: "You point it at Seki instead of at each MCP server. The tools it sees stay the same.",
+    a: "You point it at Seki instead of at each MCP server. It sees the tools you have approved, with the server's name in front, such as payments__refund.",
   },
   {
     q: "Can I use it today?",
-    a: "Yes, if you run it yourself: Seki is open source. Leave your email and you will hear when early access opens.",
+    a: "Yes. Seki is open source, and you run it on your own machine or server with Docker.",
+    link: { text: "Read the setup guide", href: GUIDE },
   },
 ];

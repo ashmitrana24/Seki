@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { TICKER } from "@/content/site";
+import { REPO, TICKER } from "@/content/site";
 
 export function Header() {
   const [open, setOpen] = useState(false);
@@ -37,6 +37,7 @@ export function Header() {
           <a href="#faq" onClick={close}>
             FAQ
           </a>
+          <a href={REPO}>GitHub</a>
           <button id="menu" aria-expanded={open} onClick={() => { setOpen(!open); }}>
             MENU
           </button>

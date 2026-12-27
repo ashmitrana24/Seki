@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { PLANS } from "@/content/site";
+import { GUIDE, PLANS } from "@/content/site";
 import { scramble } from "@/lib/engine/scramble";
 import { GetAccessButton } from "./buttons";
-import { Rise, Roll, Seam } from "./ui";
+import { Rise, Roll, Seam, SplitLink } from "./ui";
 
 export function Pricing() {
   const [index, setIndex] = useState(0);
@@ -27,12 +27,15 @@ export function Pricing() {
             {plan.label}
           </p>
           <div id="pr">
-            {"$"}
-            <Roll value={plan.price} />
+            {plan.price === null ? (
+              "TBA"
+            ) : (
+              <>
+                {"$"}
+                <Roll value={plan.price} />
+              </>
+            )}
           </div>
-          <p className="m" style={{ color: "#aaa", marginTop: 14 }}>
-            Placeholder price
-          </p>
         </div>
         <div>
           <ul id="pi" ref={list}>
@@ -50,7 +53,11 @@ export function Pricing() {
               </button>
             ))}
           </div>
-          <GetAccessButton style={{ alignSelf: "start" }} />
+          {plan.price === null ? (
+            <GetAccessButton style={{ alignSelf: "start" }} />
+          ) : (
+            <SplitLink href={GUIDE} words={["Get", "Started"]} lite style={{ alignSelf: "start" }} />
+          )}
         </div>
       </div>
       <p className="fine" id="pf">

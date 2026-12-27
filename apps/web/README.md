@@ -34,7 +34,7 @@ Copy `.env.example` to `.env.local`, create the waitlist database, and restart. 
 
 ## Before launch
 
-- Prices are placeholders: change `PLANS` in `content/site.ts` and remove the "Placeholder price" line in `components/Pricing.tsx`.
+- The Team plan has no price yet. Set `price` in `PLANS` in `content/site.ts` once it does.
 - Privacy and terms (`app/privacy`, `app/terms`) describe what the code does today. Update them if you add analytics, cookies or another place that stores data. The contact address is in `components/LegalPage.tsx`.
-- Set `NEXT_PUBLIC_SITE_URL` to your domain so the link preview image works.
-- The features, FAQ and sample calls describe the planned product. Check each one against what you ship.
+- Set `NEXT_PUBLIC_SITE_URL` to your domain before the build. Link previews, `robots.txt` and the sitemap use it.
+- `apps/gateway/test/site-sample.test.ts` checks the sample policy and calls against the real engine. No test checks the features and FAQ: compare them with the product when either changes.

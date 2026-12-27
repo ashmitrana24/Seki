@@ -1,3 +1,4 @@
+import { GUIDE, REPO } from "@/content/site";
 import { LockupPieces } from "./Logo";
 import { SignupForm } from "./SignupForm";
 import { Seam, SplitLink } from "./ui";
@@ -40,6 +41,8 @@ export function Footer() {
                 <a href="#features">Features</a>
                 <a href="#console">Console</a>
                 <a href="#faq">FAQ</a>
+                <a href={GUIDE}>Setup guide</a>
+                <a href={REPO}>GitHub</a>
               </div>
               <div>
                 <h3>Legal</h3>

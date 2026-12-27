@@ -47,13 +47,23 @@ export function Walls() {
   );
 }
 
-/** Two-part button that links to a section. */
-export function SplitLink({ href }: { href: string }) {
+/** Two-part button that links to a section or another page. */
+export function SplitLink({
+  href,
+  words = ["Get", "Access"],
+  lite = false,
+  style,
+}: {
+  href: string;
+  words?: [string, string];
+  lite?: boolean;
+  style?: CSSProperties;
+}) {
   return (
-    <a className="split" href={href}>
-      <span>Get</span>
+    <a className={lite ? "split lite" : "split"} href={href} style={style}>
+      <span>{words[0]}</span>
       <b />
-      <span>Access</span>
+      <span>{words[1]}</span>
     </a>
   );
 }
