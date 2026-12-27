@@ -1,5 +1,6 @@
 {
   "name": "seki",
+  "version": "0.1.0",
   "private": true,
   "description": "Seki: a policy-enforcing gateway between MCP agents and their tools. Enforce permissions on actions, not prompts.",
   "license": "Apache-2.0",

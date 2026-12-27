@@ -1,0 +1,66 @@
+# Seki from the published images: Postgres, the gateway and the dashboard.
+# Setup guide: docs/getting-started.md
+#
+# Run one gateway per database: session state lives in the gateway process.
+name: seki
+
+x-gateway: &gateway
+  image: ghcr.io/ashmitrana24/seki:${SEKI_VERSION:?set SEKI_VERSION in .env}
+  environment:
+    DATABASE_URL: postgres://seki:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/seki
+    SEKI_CONFIG: /config/gateway.config.yaml
+    SEKI_METRICS_TOKEN: ${SEKI_METRICS_TOKEN:-}
+
+services:
+  postgres:
+    image: postgres:16-alpine@sha256:57c72fd2a128e416c7fcc499958864df5301e940bca0a56f58fddf30ffc07777
+    environment:
+      POSTGRES_USER: seki
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: seki
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U seki -d seki"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  # Applies pending migrations, then exits. The gateway waits for it.
+  migrate:
+    <<: *gateway
+    command: ["seki", "migrate"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  gateway:
+    <<: *gateway
+    # Credentials for upstream servers. A header in the config can use them as ${NAME}.
+    env_file:
+      - path: upstreams.env
+        required: false
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - ./config:/config:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8787/readyz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  dashboard:
+    image: ghcr.io/ashmitrana24/seki-dashboard:${SEKI_VERSION:?set SEKI_VERSION in .env}
+    # The image reaches the admin API at http://gateway:8788, so keep the name `gateway`.
+    ports:
+      - "127.0.0.1:3001:3001"
+    depends_on:
+      - gateway
+    restart: unless-stopped
+
+volumes:
+  pgdata:

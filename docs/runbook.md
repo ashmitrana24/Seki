@@ -1,5 +1,7 @@
 # Runbook
 
+Commands are written for a source checkout. In an installation from the images, replace `pnpm seki` with `docker compose exec gateway seki`. Backup and upgrade steps are in [getting started](getting-started.md#backup-restore-and-upgrade).
+
 How to watch, operate and recover a Seki gateway. Commands use `pnpm seki …` from a checkout; in the Docker demo, run the same commands as `docker compose -f compose.demo.yaml exec gateway node dist/seki.mjs …`. Every operator command is audited with the operator's name (`SEKI_OPERATOR`, or the OS user), so set `SEKI_OPERATOR` to your own name.
 
 How the pieces fit is in [architecture.md](architecture.md); what each defence is for is in [threat-model.md](threat-model.md).

@@ -158,4 +158,5 @@ The threats at each boundary, with their defences and tests, are in [threat-mode
 
 - **Development:** Postgres in Docker (`compose.yaml`), the gateway and CLI on the host, running the TypeScript sources through `tsx` ([ADR 0007](adr/0007-monorepo-no-build-step.md)).
 - **Docker demo:** `compose.demo.yaml` runs the whole stack from one image. esbuild bundles each program into one file (`scripts/bundle.ts`), and the runtime image holds only the bundles, migrations, policy and config, running as a non-root user.
+- **Installation:** `deploy/` runs Postgres, the gateway and the dashboard from the published images, with the config and policy mounted from the host ([getting started](getting-started.md)). A version tag builds the images for amd64 and arm64 (`.github/workflows/release.yml`).
 - **Single instance.** Run one gateway per database. Session state is in process and audit appends are serialised by an advisory lock.
