@@ -174,6 +174,23 @@ export class ApprovalStore {
     return result.rows[0]?.n ?? 0;
   }
 
+  /** Open requests operators have not been told about yet, oldest first. */
+  async unannounced(limit: number): Promise<Approval[]> {
+    const result = await this.db.query<Row>(
+      `SELECT ${COLUMNS} FROM approvals
+        WHERE status = 'pending' AND expires_at > now() AND notified_at IS NULL
+        ORDER BY created_at LIMIT $1`,
+      [limit],
+    );
+    return result.rows.map(toApproval);
+  }
+
+  async markAnnounced(ids: readonly string[]): Promise<void> {
+    await this.db.query("UPDATE approvals SET notified_at = now() WHERE id = ANY($1::uuid[])", [
+      ids,
+    ]);
+  }
+
   /** A human decides. Only a pending, unexpired request can be decided. */
   async decide(
     id: string,

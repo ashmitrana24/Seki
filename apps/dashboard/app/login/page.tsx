@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, ApiError } from "@/lib/api";
+import { nextPath } from "@/lib/next-path";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -20,7 +21,7 @@ export default function LoginPage() {
     setError(undefined);
     try {
       await api.login(token.trim());
-      router.replace("/");
+      router.replace(nextPath(window.location.search));
     } catch (err) {
       setError(
         err instanceof ApiError && err.status === 401

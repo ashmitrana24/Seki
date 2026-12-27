@@ -6,6 +6,7 @@ import { startAdmin, type AdminServer } from "./admin.js";
 import { ArgumentValidator } from "./arguments.js";
 import { createHttpApp } from "./http.js";
 import { createLogger, type Logger } from "./logger.js";
+import { Notifier } from "./notifier.js";
 import { ToolRegistry } from "./registry.js";
 import { UpstreamPool } from "./upstreams.js";
 
@@ -50,6 +51,7 @@ export async function startGateway(config: GatewayConfig, deps: GatewayDeps): Pr
     throw err;
   }
 
+  let notifier: Notifier | undefined;
   const http = createHttpApp({
     config,
     pool,
@@ -59,8 +61,19 @@ export async function startGateway(config: GatewayConfig, deps: GatewayDeps): Pr
     validator: new ArgumentValidator(),
     log,
     metricsToken: deps.metricsToken,
+    onHeld: () => notifier?.wake(),
     ...(deps.now === undefined ? {} : { now: deps.now }),
   });
+  if (config.notifications !== undefined) {
+    notifier = new Notifier({
+      config: config.notifications,
+      approvals: deps.store.approvals,
+      log,
+      onFailure: () => {
+        http.metrics.alertFailure();
+      },
+    });
+  }
   log.info({ policyVersion: deps.policy.version, mode: deps.policy.mode }, "policy loaded");
   try {
     await http.app.listen({ host: config.server.host, port: config.server.port });
@@ -95,6 +108,9 @@ export async function startGateway(config: GatewayConfig, deps: GatewayDeps): Pr
   }, config.registry.statusRefreshSeconds * 1000);
   statusTimer.unref();
 
+  // Requests left unannounced by an earlier run.
+  notifier?.wake();
+
   let closing: Promise<void> | undefined;
   return {
     url: `http://${host}:${address.port}`,
@@ -108,6 +124,7 @@ export async function startGateway(config: GatewayConfig, deps: GatewayDeps): Pr
         await admin?.close();
         await http.closeSessions();
         await http.app.close();
+        await notifier?.close();
         await pool.close();
       })()),
   };

@@ -17,6 +17,11 @@ admin:
 
 policy: policy.yaml
 
+# A Slack message when a call is held. Put SLACK_WEBHOOK_URL in upstreams.env.
+# notifications:
+#   slackWebhookUrl: "${SLACK_WEBHOOK_URL}"
+#   dashboardUrl: http://localhost:3001
+
 upstreams:
   # An example to try Seki with: Microsoft's public documentation search. It needs no
   # credential. Replace it with your own servers.

@@ -102,7 +102,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     cache: "no-store",
   });
   if (res.status === 401 && typeof window !== "undefined" && path !== "/login") {
-    window.location.assign("/login");
+    const { pathname, search } = window.location;
+    window.location.assign(`/login?${new URLSearchParams({ next: pathname + search }).toString()}`);
   }
   const body = (await res.json().catch(() => ({}))) as { message?: string; error?: string };
   if (!res.ok) throw new ApiError(res.status, body.message ?? body.error ?? res.statusText);

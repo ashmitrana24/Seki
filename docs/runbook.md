@@ -52,6 +52,7 @@ Both endpoints are subject to the Host check, so probe them with an allowed Host
 | Metric                              | Labels             | Alert when                                                                                                                             |
 | ----------------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `seki_audit_write_failures_total`   | `kind`             | **Any increase.** Calls are being denied with `audit_unavailable`. Check the database.                                                 |
+| `seki_alert_failures_total`         | none               | A sustained rise. Held calls are not reaching Slack; see [alerts](#alerts-for-held-calls).                                             |
 | `seki_upstream_up`                  | `upstream`         | 0 for more than a minute. That upstream's tools fail until it reconnects.                                                              |
 | `seki_approvals_pending`            | none               | Above 0 for longer than `approvals.ttlSeconds`, or NaN (the database cannot be read). Someone needs to decide.                         |
 | `seki_tool_calls_total`             | `tool`, `outcome`  | A jump in `policy_deny`, `approval_pending` or `tool_not_approved` for one tool: an attack, or a policy or registry change gone wrong. |
@@ -154,6 +155,14 @@ pnpm seki approvals deny <id> --note "…"
 ```
 
 An approval covers one exact call, once. If the agent is still holding the call (up to `approvals.holdSeconds`), it runs immediately. Otherwise it runs when the agent retries the same call, until `approvals.ttlSeconds` after the request was opened.
+
+### Alerts for held calls
+
+With a `notifications` section in the gateway config, each held call sends a Slack message that links to it ([setup](getting-started.md#get-alerts-in-slack)). `pnpm seki notify test` sends a test message.
+
+- A failed alert is retried until the request expires, also after a restart. The log line is `held-call alert failed`. HTTP 403, 404 or 410 means Slack no longer accepts the webhook: create a new one, change the variable and restart the gateway.
+- Calls held within the same second share a message.
+- Alerts never delay or decide a call. If Slack is down, use the dashboard or `pnpm seki approvals list`.
 
 ## Audit log
 

@@ -16,12 +16,12 @@ docker compose up -d --wait gateway dashboard
 
 This starts Postgres, applies the migrations, then starts the gateway on `127.0.0.1:8787` and the dashboard on `127.0.0.1:3001`. Neither can be reached from another machine.
 
-| File                         | What it holds                                                                                             |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `.env`                       | Seki version and database password                                                                        |
-| `config/gateway.config.yaml` | Upstream servers, tool labels, limits                                                                     |
-| `config/policy.yaml`         | The rules. It starts in `dry_run`: everything is logged, nothing is enforced                              |
-| `upstreams.env`              | Create it when an upstream needs a credential, one `NAME=value` per line. Keep it out of git, like `.env` |
+| File                         | What it holds                                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `.env`                       | Seki version and database password                                                                                 |
+| `config/gateway.config.yaml` | Upstream servers, tool labels, limits                                                                              |
+| `config/policy.yaml`         | The rules. It starts in `dry_run`: everything is logged, nothing is enforced                                       |
+| `upstreams.env`              | Create it when an upstream or Slack needs a credential, one `NAME=value` per line. Keep it out of git, like `.env` |
 
 The starter config connects to one real server, Microsoft's public documentation search, so you can try every step before adding your own.
 
@@ -81,7 +81,21 @@ Then set `mode: enforce` in `config/policy.yaml` and run `docker compose restart
 
 From now on, a call that needs approval waits up to 25 seconds for you on the **Approvals** page. After that the agent is told to retry. A request that nobody answers expires after 10 minutes, and the call does not run.
 
-Seki does not send notifications yet, so someone has to watch the dashboard.
+### Get alerts in Slack
+
+Without alerts, someone has to watch the dashboard. To get a message in Slack when a call is held:
+
+1. In Slack, create an [incoming webhook](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks) for the channel. Its URL is a credential.
+2. Put it in `upstreams.env`, next to `compose.yaml`: `SLACK_WEBHOOK_URL=https://hooks.slack.com/services/...`
+3. In `config/gateway.config.yaml`, uncomment the `notifications` section. Set `dashboardUrl` to the address you open the dashboard at.
+4. Restart, and send a test message:
+
+```sh
+docker compose up -d --wait gateway && docker compose restart gateway
+docker compose exec gateway seki notify test
+```
+
+The alert names the agent, the tool and the rule, and links to the call in the dashboard. It leaves out the arguments, because they may be private.
 
 ## Serving it over HTTPS
 
